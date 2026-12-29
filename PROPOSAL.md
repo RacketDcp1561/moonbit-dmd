@@ -1,11 +1,11 @@
 # moonbit-dmd 项目申报书
 
 ## 基本信息
-- 项目名称：moonbit-dmd：MoonBit 动态模态分解与非线性动力学稀疏识别库（`RacketDcp1561/dmd@0.2.0`）
+- 项目名称：moonbit-dmd：MoonBit 动态模态分解与非线性动力学稀疏识别库（`RacketDcp1561/dmd@0.3.0`）
 - 参赛者：RacketDcp1561
 - 联系方式：https://github.com/RacketDcp1561
 - GitHub 仓库链接：https://github.com/RacketDcp1561/moonbit-dmd（>= 10 个有效 commits，按线性代数内核、DMD/DMDc、SINDy/SINDYc、解析审计、CLI 与验证测试分阶段提交）
-- mooncakes.io 与 CI 验证：已发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`moon add RacketDcp1561/dmd@0.2.0`，HTTP 200 且经独立外部项目 `wasm-gc` 实装验证通过），远程 GitHub Actions 双 Job（84 项三后端测试 + 42 项 CLI 契约 + 10 项上游 `PyDMD 2025.8.1`/`PySINDy 2.1.0` 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52557946818）
+- mooncakes.io 与 CI 验证：已在 `mooncakes.io` 发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`v0.2.0` 已上线 HTTP 200，`v0.3.0` 待本轮 CI 全绿后立即发布），远程 GitHub Actions 双 Job（三后端全套门禁 + 上游 `PyDMD 2025.8.1`/`PySINDy 2.1.0` 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52558695874）
 - 项目方向：MoonBit 科学计算基础库 / 动力系统模态分析与系统辨识基础设施
 - 是否为移植项目：是（洁净室移植自 PyDMD 与 PySINDy 核心算法）
 
@@ -23,14 +23,14 @@
 
 ## 核心功能范围
 - 纯 MoonBit 复数线性代数、Householder QR + 单边 Jacobi SVD、Gavish-Donoho 硬阈值与 Francis 双位移 QR 特征值求解（`complex_linalg.mbt`、`svd.mbt`、`eig.mbt`）；
-- Exact DMD、Jovanović 全局最优幅值 `fit_dmd_opt`、Hemati 总最小二乘去噪 `fit_tlsq_dmd`、非连续快照对 `fit_dmd_pairs`、共享 POD 基 Forward-Backward DMD（避免未对齐 SVD 符号翻转漂移）及 `forecast_dmd` / `predict_dmd_at_times`（`dmd.mbt`）；
+- Exact DMD、Jovanović 全局最优幅值 `fit_dmd_opt`、Hemati 总最小二乘去噪 `fit_tlsq_dmd`、非连续快照对 `fit_dmd_pairs`、共享 POD 基 Forward-Backward DMD（`fit_fb_dmd` / `fit_fb_dmd_opt`，避免未对齐 SVD 符号翻转漂移）及 `forecast_dmd` / `predict_dmd_at_times`（`dmd.mbt`）；
 - 时滞嵌入 `fit_hankel_dmd`（支持前向与前向-后向模式，`hankel_dmd.mbt`），解析 1D 标量驻波与真实历史生态振荡周期；
 - 带控制输入的 `fit_dmdc` 与 `simulate_dmdc`（`dmdc.mbt`），支持已知/未知 $B$ 公式与闭环滚演；
 - `fit_sindy`、多轨迹联合 `fit_sindy_multi` 与受控非线性 `fit_sindy_control`（SINDYc，`sindy.mbt`），含 2/4 阶中心差分与 Savitzky-Golay 滤波、多项式+Fourier 特征库、STLSQ/SR3 优化器与 RK4 / 受控中点 RK4 滚演；
-- fail-closed 解析器 `parse_dmd_bytes`（`parser.mbt`），支持 UTF-8/UTF-16 LE & BE BOM、`ns`/`us`/`ms`/`s`/`min`/`h` 6 单位 SI 归一化与 16 MiB 上限，拒绝非法编码、NUL 与未知指令；
-- 独立审计 `audit_dmd` / `audit_tlsq_dmd` / `audit_dmdc` / `audit_sindy` / `audit_sindy_control`、SHA-256 指纹与 10 项篡改负对照测试（全变体零豁免校验 $\tilde{A}$ 与 RK4，`audit.mbt`、`sha256.mbt`），离线 SVG/HTML5（`svg.mbt`、`report.mbt`）；
-- 4 个 `cmd/` 示例、`js/` 外部库、10 套基准算例（含公有领域 Hudson's Bay 1900–1920 历史生态数据、受控 Duffing 与 Noack/PNAS 圆柱绕流）、`tools/dmd.cjs`（11 子命令，42 项 CLI 契约）、84 个 MoonBit 测试（含 8 个 `README.mbt.md` 示例）三后端 `--deny-warn` 全过，以及 `verification/verify_oracle.py`（NumPy/SciPy 误差 `< 1e-13`）与 CI 实测 `verification/verify_pydmd.py`（上游 `PyDMD 2025.8.1` / `PySINDy 2.1.0` 差分通过）；
-- 规范外非目标边界：v0.2.0 聚焦有限维均匀采样 ODE/快照系统，不含 PDE 弱形式库、非均匀变分投影 BOPDMD 及 GPU/流式超内存 SVD（详见 `VALIDATION.md` 与 `SOURCES.md`）。
+- fail-closed 解析器 `parse_dmd_bytes`（`parser.mbt`），支持 UTF-8/UTF-16 LE & BE BOM、`ns`/`us`/`ms`/`s`/`min`/`h` 6 单位 SI 归一化与 16 MiB 上限，拒绝非法编码、NUL、重复/后置/未知指令；
+- 独立审计 `audit_dmd` / `audit_tlsq_dmd` / `audit_dmd_pairs` / `audit_dmdc` / `audit_sindy` / `audit_sindy_multi` / `audit_sindy_control`、SHA-256 指纹与 13 项篡改负对照测试（全变体零豁免校验 $\tilde{A}$ 与 RK4，`audit.mbt`、`sha256.mbt`），离线活跃特征保真 SVG/HTML5（`svg.mbt`、`report.mbt`）；
+- 4 个 `cmd/` 示例、`js/` 外部库、10 套基准算例（含公有领域 Hudson's Bay 1900–1920 历史生态数据、受控 Duffing 与 Noack/PNAS 圆柱绕流）、`tools/dmd.cjs`（11 子命令，42 项 CLI 契约）、96 个 MoonBit 测试（含 8 个 `README.mbt.md` 示例）三后端 `--deny-warn` 全过，以及 `verification/verify_oracle.py`（14 项 NumPy/SciPy 误差 `< 1e-13`）与 CI 实测 `verification/verify_pydmd.py`（12 项上游 `PyDMD 2025.8.1` / `PySINDy 2.1.0` 差分通过）；
+- 规范外非目标边界：v0.3.0 聚焦有限维均匀采样 ODE/快照系统，不含 PDE 弱形式库、非均匀变分投影 BOPDMD 及 GPU/流式超内存 SVD（详见 `VALIDATION.md` 与 `SOURCES.md`）。
 
 ## 移植或参考说明
 - 原项目名称：PyDMD 与 PySINDy
@@ -41,5 +41,5 @@
 与原项目相比，本项目做了以下简化和重新设计：
 - 采用 MoonBit 1.0 原生包结构、强类型枚举与 `Result[T, DmdError]` 显式错误处理，替代 Python 动态类继承与异常；
 - 剥离 NumPy/SciPy/Matplotlib 运行时依赖，核心矩阵分解、特征值、滤波回归与 SVG/HTML5 全纯 MoonBit 实现，支持三后端一致运行；
-- 新增严格 UTF-8/UTF-16 字节解码、`s`/`ms` 时间尺度不变性、独立防篡改审计证书与 CLI 退出码门禁；
+- 新增严格 UTF-8/UTF-16 字节解码、`ns`/`us`/`ms`/`s`/`min`/`h` 6 单位时间尺度不变性、独立防篡改审计证书与 CLI 退出码门禁；
 - 对 PDE 弱形式、BOPDMD 与 mrDMD 等规范外扩展划定清晰非目标边界，不静默忽略不支持的指令。

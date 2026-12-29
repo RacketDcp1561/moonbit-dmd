@@ -44,7 +44,7 @@ def main() -> int:
 
     # 2. --version
     r = run_cli(["--version"])
-    assert r.returncode == 0 and b"moonbit-dmd 0.2.0" in r.stdout
+    assert r.returncode == 0 and b"moonbit-dmd 0.3.0" in r.stdout
     ok("version flag exits 0")
 
     # 3. Exact DMD on coupled_oscillator_s.csv

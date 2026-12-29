@@ -12,9 +12,9 @@ All measurements below were executed directly against the repository at commit H
 | Formatting | `moon fmt --check` | **PASS** (0 diffs) |
 | Frozen `.mbti` | `moon info --target wasm-gc` | **PASS** (`// Generated file, DON'T EDIT IT`) |
 | Type Check | `moon check --target all --deny-warn` | **PASS** (0 errors, 0 warnings) |
-| JS Test Suite | `moon test --target js --deny-warn` | **PASS** (`84/84` tests: 76 in `dmd_test.mbt` + 8 `README.mbt.md` doc-tests) |
-| Wasm-GC Test Suite | `moon test --target wasm-gc --deny-warn` | **PASS** (`84/84` tests) |
-| Native Test Suite | `moon test --target native --deny-warn` | **PASS** (`84/84` tests) |
+| JS Test Suite | `moon test --target js --deny-warn` | **PASS** (`96/96` tests: 88 in `dmd_test.mbt` + 8 `README.mbt.md` doc-tests) |
+| Wasm-GC Test Suite | `moon test --target wasm-gc --deny-warn` | **PASS** (`96/96` tests) |
+| Native Test Suite | `moon test --target native --deny-warn` | **PASS** (`96/96` tests) |
 | 3-Backend Release Builds | `moon build --target js/wasm-gc/native --release --deny-warn` | **PASS** (all 4 `cmd/` binaries + `js/` foreign library) |
 | Static Safety Audit | Scan all non-test `.mbt` for `.unwrap()`, `panic()`, `abort()`, `todo()`, `Err(_) => ()`, `_ => ()` | **PASS** (`0` hits) |
 | OSI `LICENSE` Integrity | `verify_osi_license.py --strict-lf` | **PASS** (Apache-2.0, 11,358 B, LF SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`) |
@@ -36,6 +36,8 @@ All measurements below were executed directly against the repository at commit H
 | **SINDy Savitzky-Golay + STLSQ** (`lotka_volterra_sindy.csv`, $w=9, p=3$) | `scipy.signal.savgol_filter` + NumPy STLSQ | `max_Xi_err = 1.15e-14` | Discovers exact `4/12` Lotka-Volterra terms, certified RK4 rollout |
 | **SINDYc Forced Nonlinear ODE** (`duffing_sindyc.csv`, deg=3) | Independent NumPy augmented $\Theta(X,U)$ STLSQ | `max_Xi_err = 6.88e-15` | Discovers exact `5/40` actuated Duffing terms, deriv RRMSE `1.18e-6`, forced RK4 rollout `4.40e-5` |
 | **Noack/PNAS 3-Mode Cylinder Wake** (`cylinder_wake_meanfield.csv`) | Independent NumPy degree-2 STLSQ | `max_Xi_err = 1.25e-15` | Discovers exact `9/30` fluid vortex-shedding terms, deriv RRMSE `9.81e-7`, RK4 rollout `1.72e-6` |
+| **SINDy SR3 ($L_0$)** (`lorenz_sindy.csv`, $\nu=1.0$) | Independent NumPy SR3 + debiasing | `max_Xi_err = 7.11e-14` | Discovers exact `7/30` Lorenz-63 terms, certified RK4 rollout |
+| **Forecast Extrapolation** (`coupled_oscillator_s.csv`, steps `120..179`) | Analytical 2-mode damped oscillator | `max_abs_err = 1.16e-13` | Out-of-sample 60-step forecast exact to 13 digits |
 | **Empirical Ecology Benchmark** (`lynx_hare_1900_1920.csv`, Public Domain) | Hudson's Bay 1900–1920 records (21 yrs) | Certified Hankel-DMD (`d=5, r=6`) | Recovers canonical ~9.2-year predator-prey oscillation (`f = 0.1084 cycles/yr`) directly from historical pelts data |
 
 ### 2.1 Measured Tier-B Upstream Differential Oracle (`verification/verify_pydmd.py` on GitHub Actions)
@@ -61,15 +63,15 @@ Executed live in GitHub Actions job `upstream-differential` ([Run 52557946818](h
 
 | Target Suite | Backends Tested | SHA-256 Digest Parity | Max Cross-Backend Float Drift |
 |---|---|---|---|
-| `cmd/main` (Exact+FB+Hankel+DMDc+SINDy+Audit) | `js`, `wasm-gc`, `native` | **100% Identical** (`6889695181c8d95c...`, `eed18646437c0d35...`, `316a854971251665...`, `003f00efa7c697f9...`, `b546c0a71d53de0c...`) | `1.88e-13` |
-| `cmd/audit_suite` (UnitTwin+Hankel+DMDc+SINDy+Tamper) | `js`, `wasm-gc`, `native` | **100% Identical** (`s_sha256 == ms_sha256`) | `0.00e+00` |
-| `examples/public_consumer` (`tools/ci-public-consumer.py` via `moon work`) | `js`, `wasm-gc`, `native` | **100% Identical** (`6889695181c8d95c...`, incl. UTF-16 LE BOM `ms` twin) | `< 1e-12` |
+| `cmd/main` (10 Engines: Exact+Opt+TLSQ+FB+Hankel+Lynx-Hare+DMDc+SINDy+SINDYc+Wake + 10 Audits) | `js`, `wasm-gc`, `native` | **100% Identical** across all 10 SHA-256 digests | `1.88e-13` |
+| `cmd/audit_suite` (`s==ms==ns==h` SI Invariance + Hankel + DMDc + SINDy + SINDYc + 3 Tamper Checks) | `js`, `wasm-gc`, `native` | **100% Identical** (`s_sha256 == ms_sha256 == ns_sha256 == h_sha256`) | `0.00e+00` |
+| `examples/public_consumer` (`tools/ci-public-consumer.py` via `moon work`) | `js`, `wasm-gc`, `native` | **100% Identical** (`6889695181c8d95c...`, incl. UTF-16 LE BOM `ms` twin, TLSQ & SINDYc) | `< 1e-12` |
 
 ---
 
 ## 4. P0-5 Negative-Control Tamper-Detection Matrix
 
-Every `audit_*` routine independently re-derives operators, eigenpair residuals, reduced operators $\tilde{A}$ (with zero exemptions across Exact, Opt, FB, Hankel, Hankel-FB, and TLSQ variants), trajectories, and RK4 rollouts directly from the raw `SnapshotDataset` without trusting cached fields. All 10 negative-control tamper tests in `dmd_test.mbt` fail closed (`certified == false`):
+Every `audit_*` routine independently re-derives operators, eigenpair residuals, reduced operators $\tilde{A}$ (with zero exemptions across Exact, Opt, FB, Hankel, Hankel-FB, TLSQ, and Paired variants), trajectories, and RK4 rollouts directly from the raw data without trusting cached fields. All 13 negative-control tamper tests in `dmd_test.mbt` fail closed (`certified == false`):
 
 | Test Case | Injected Perturbation | Expected | Actual |
 |---|---|---|---|
@@ -80,8 +82,11 @@ Every `audit_*` routine independently re-derives operators, eigenpair residuals,
 | `p0_5_tamper_hankel_atilde_rejected` | `atilde[0, 0] += 0.05` on `hankel_dmd` | `certified == false` | **PASS** (rejected by independent Hankel $\tilde{A}$ re-derivation) |
 | `p0_5_tamper_hankel_fb_atilde_rejected` | `atilde[1, 0] += 0.04` on `hankel_fb_dmd` | `certified == false` | **PASS** (rejected by independent Hankel-FB $\tilde{A}$ re-derivation) |
 | `p0_5_tamper_tlsq_atilde_rejected` | `atilde[0, 1] += 0.05` on `tlsq_dmd` | `certified == false` | **PASS** (rejected by `audit_tlsq_dmd` independent TLSQ re-derivation) |
+| `dmd_pairs_audit_and_p0_5_tamper_rejected` | `atilde[0, 0] += 0.05` or `rrmse += 0.05` on `paired_dmd` | `certified == false` | **PASS** (rejected by `audit_dmd_pairs` one-step & $\tilde{A}$ audit) |
 | `p0_5_tamper_dmdc_b_matrix_rejected` | `b_matrix[0, 0] += 0.15` | `certified == false` | **PASS** (rejected by independent one-step & rollout audit) |
+| `dmdc_known_b_audit_and_tamper_rejected` | `a_matrix[0, 0] += 0.10` on known-$B$ DMDc | `certified == false` | **PASS** (rejected by independent DMDc audit) |
 | `p0_5_tamper_sindy_coefficient_rejected` | `coefficients[1, 0] += 0.4` | `certified == false` | **PASS** (rejected by independent derivative & RK4 rollout audit) |
+| `sindy_multi_audit_and_p0_5_tamper_rejected` | `coefficients[1, 0] += 0.3` on multi-trajectory SINDy | `certified == false` | **PASS** (rejected by `audit_sindy_multi` stacked audit) |
 | `p0_5_tamper_sindyc_coefficient_and_rrmse_rejected` | `coefficients[1, 1] += 0.25` or `rollout_rrmse += 0.05` | `certified == false` | **PASS** (rejected by `audit_sindy_control` forced RK4 audit) |
 
 ---
@@ -89,7 +94,7 @@ Every `audit_*` routine independently re-derives operators, eigenpair residuals,
 ## 5. CLI Contracts & Package Archive Gate
 
 - **CLI Subprocess Contracts (`tools/ci-consumers.py`)**: **42/42 PASS** across all 11 subcommands (`dmd` incl. `--opt`/`--tlsq`, `fbdmd`, `hankel`, `dmdc`, `sindy`, `sindyc`, `forecast`, `audit`, `diff`, `render-svg`, `render-html`), `--stdin`, `--out --exclusive` collision (`exit 2`), `> 16 MiB` input cap (`exit 2`), UTF-8 BOM / UTF-16 LE BOM / UTF-16 BE BOM raw-byte parity, `ns`/`ms`/`s` SI invariance, invalid UTF-8 / lone UTF-16 surrogate / embedded NUL / unknown `# UNIT:` directive rejection (`exit 2`), audit & diff gate failures (`exit 3`), non-ASCII & space paths, and cross-CWD invocation.
-- **Mooncakes Package Integrity & Mutant Gate (`tools/ci-package.py`)**: Verifies real `moon package --list` ZIP archive (`RacketDcp1561-dmd-0.2.0.zip`, all governance/doc artifacts + 10 fixtures + all MoonBit sources + Apache-2.0 SHA-256 + PyDMD/PySINDy `NOTICE`) and rejects **10/10** adversarial ZIP mutants.
+- **Mooncakes Package Integrity & Mutant Gate (`tools/ci-package.py`)**: Verifies real `moon package --list` ZIP archive (`RacketDcp1561-dmd-0.3.0.zip`, all governance/doc artifacts + 10 fixtures + all MoonBit sources + Apache-2.0 SHA-256 + PyDMD/PySINDy `NOTICE`) and rejects **10/10** adversarial ZIP mutants.
 
 ---
 
@@ -99,16 +104,16 @@ Measured across 5 timed runs (after 1 warmup) of compiled `--release` artifacts 
 
 | Workload | Native Median (min–max) | Wasm-GC Median (min–max) | JS/Node Median (min–max) |
 |---|---|---|---|
-| `cmd/main` (Exact DMD + FB-DMD + Hankel-DMD + DMDc + SINDy + 5 Audits) | **21.25 ms** (`20.95–21.86 ms`) | **48.71 ms** (`48.00–50.40 ms`) | **118.32 ms** (`111.55–129.00 ms`) |
-| `cmd/audit_suite` (SI Unit Twin + Hankel + DMDc + SINDy Lotka-Volterra + Tamper) | **19.74 ms** (`18.47–19.95 ms`) | **43.54 ms** (`41.89–46.48 ms`) | **106.77 ms** (`105.87–110.56 ms`) |
+| `cmd/main` (10 Engines: Exact+Opt+TLSQ+FB+Hankel+Lynx-Hare+DMDc+SINDy+SINDYc+Wake + 10 Audits) | **37.92 ms** (`34.51–38.37 ms`) | **63.34 ms** (`61.96–71.92 ms`) | **156.77 ms** (`154.87–178.98 ms`) |
+| `cmd/audit_suite` (4-Unit SI Twin `s/ms/ns/h` + Hankel + DMDc + SINDy + SINDYc + 3 Tamper Gates) | **28.41 ms** (`28.29–29.49 ms`) | **56.95 ms** (`53.70–75.54 ms`) | **155.04 ms** (`139.80–161.32 ms`) |
 
 ---
 
 ## 7. Explicit Out-of-Spec Non-Goals
 
-To maintain strict scope clarity without overclaiming, the following extensions outside the core DMD / DMDc / SINDy / SINDYc ODE specification are explicitly marked as **Out-of-Spec Non-Goals** for `v0.2.0`:
+To maintain strict scope clarity without overclaiming, the following extensions outside the core DMD / DMDc / SINDy / SINDYc ODE specification are explicitly marked as **Out-of-Spec Non-Goals** for `v0.3.0`:
 
-- **PDE / Weak-Form SINDy & Parametric Spatio-Temporal Grids**: Partial spatial derivatives ($\partial_x, \partial_{xx}$) and weak-form integral test functions (`WeakPDELibrary`) are deferred beyond `v0.2.0`; `moonbit-dmd` targets finite-dimensional time-series snapshot matrices and ODE trajectories.
-- **Variable-Projection / Nonlinear-Optimization DMD (`BOPDMD` / `OptDMD`)**: Variable-projection Levenberg-Marquardt bagged DMD for non-uniformly sampled snapshots is outside `v0.2.0` (the CSV parser strictly enforces uniform $\Delta t$ fail-closed; non-sequential equal-$\Delta t$ pairs are supported via `fit_dmd_pairs`).
+- **PDE / Weak-Form SINDy & Parametric Spatio-Temporal Grids**: Partial spatial derivatives ($\partial_x, \partial_{xx}$) and weak-form integral test functions (`WeakPDELibrary`) are deferred beyond `v0.3.0`; `moonbit-dmd` targets finite-dimensional time-series snapshot matrices and ODE trajectories.
+- **Variable-Projection / Nonlinear-Optimization DMD (`BOPDMD` / `OptDMD`)**: Variable-projection Levenberg-Marquardt bagged DMD for non-uniformly sampled snapshots is outside `v0.3.0` (the CSV parser strictly enforces uniform $\Delta t$ fail-closed; non-sequential equal-$\Delta t$ pairs are supported via `fit_dmd_pairs`).
 - **Distributed / Out-of-Core Streaming SVD & GPU Backends**: Randomized/streaming SVD for multi-gigabyte CFD tensors and CUDA/WebGPU kernels are outside the pure-MoonBit `MAX_INPUT_BYTES = 16 MiB` in-memory boundary.
-- **Multi-Resolution Wavelet DMD (`mrDMD`) & Compressed-Sensing DMD**: Hierarchical recursive time-window splitting and $L_1$ compressed reconstruction are planned future extensions rather than `v0.2.0` guarantees.
+- **Multi-Resolution Wavelet DMD (`mrDMD`) & Compressed-Sensing DMD**: Hierarchical recursive time-window splitting and $L_1$ compressed reconstruction are planned future extensions rather than `v0.3.0` guarantees.
