@@ -5,7 +5,7 @@
 - 参赛者：RacketDcp1561
 - 联系方式：https://github.com/RacketDcp1561
 - GitHub 仓库链接：https://github.com/RacketDcp1561/moonbit-dmd（>= 10 个有效 commits，按线性代数内核、DMD/DMDc、SINDy/SINDYc、解析审计、CLI 与验证测试分阶段提交）
-- mooncakes.io 与 CI 验证：已在 `mooncakes.io` 发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`v0.1.0` 已上线 HTTP 200，`v0.2.0` 待 CI 全绿后立即发布），远程 GitHub Actions 双 Job（三后端门禁 + 上游 PyDMD/PySINDy 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52555367660）
+- mooncakes.io 与 CI 验证：已发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`moon add RacketDcp1561/dmd@0.2.0`，HTTP 200 且经独立外部项目 `wasm-gc` 实装验证通过），远程 GitHub Actions 双 Job（84 项三后端测试 + 42 项 CLI 契约 + 10 项上游 `PyDMD 2025.8.1`/`PySINDy 2.1.0` 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52557946818）
 - 项目方向：MoonBit 科学计算基础库 / 动力系统模态分析与系统辨识基础设施
 - 是否为移植项目：是（洁净室移植自 PyDMD 与 PySINDy 核心算法）
 
