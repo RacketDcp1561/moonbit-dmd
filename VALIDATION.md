@@ -42,18 +42,20 @@ All measurements below were executed directly against the repository at commit H
 
 ### 2.1 Measured Tier-B Upstream Differential Oracle (`verification/verify_pydmd.py` on GitHub Actions)
 
-Executed live in GitHub Actions job `upstream-differential` ([Run 52557946818](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52557946818)) against **`pydmd 2025.8.1`** and **`pysindy 2.1.0`**:
+Executed live in GitHub Actions job `upstream-differential` ([Run 52560213558](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52560213558)) against **`pydmd 2025.8.1`** and **`pysindy 2.1.0`**:
 
 | Upstream Check | Measured Drift vs Upstream | Notes |
 |---|---|---|
-| `PyDMD.DMD(svd_rank=4, exact=True)` | `max_eig_err = 1.16e-15` | Exact double-precision match |
-| `PyDMD.DMD(svd_rank=4, exact=True, opt=True)` | `max_eig_err = 8.01e-16`, `rrmse_err = 9.86e-15` | Exact Jovanović global optimal amplitude match |
-| `PyDMD.DMD(svd_rank=4, tlsq_rank=4, exact=True)` | `max_eig_err = 1.07e-15` | Exact Hemati TLSQ subspace denoising match |
+| `PyDMD.DMD(svd_rank=4, exact=True)` | `max_eig_err = 9.09e-16` | Exact double-precision match |
+| `PyDMD.DMD(svd_rank=4, exact=True, opt=True)` | `max_eig_err = 7.79e-16`, `rrmse_err = 1.96e-14` | Exact Jovanović global optimal amplitude match |
+| `PyDMD.DMD(svd_rank=4, tlsq_rank=4, exact=True)` | `max_eig_err = 5.55e-16` | Exact Hemati TLSQ subspace denoising match |
 | `PyDMD.FbDMD(svd_rank=4)` (`coupled_oscillator_s.csv`) | `max_eig_err = 1.70e-05` | Well-separated singular values ($U_f \approx U_b$) |
 | `FB-DMD` Shared-POD Truth (`noisy_oscillator.csv`) | `max_eig_err = 2.02e-04` vs exact $1.25/2.75\text{ Hz}$ | **Shared-POD finding**: `PyDMD 2025.8.1` computes separate $U_f, U_b$ without Dawson et al. (2016) basis alignment $Q = U_f^T U_b$, causing `0.0849` sign-flip drift on near-degenerate noisy singular values; `moonbit-dmd` projects both $\tilde{A}_f, \tilde{A}_b$ into shared $U_r$ and recovers the true frequencies to `2.02e-04` |
-| `PyDMD.HankelDMD(svd_rank=4, d=12)` | `max_eig_err = 6.71e-15` | Exact Takens delay-embedding match |
-| `PyDMD.DMDc(svd_rank=-1)` | `max_eig_err = 1.22e-15` | Exact autonomous spectrum match |
+| `PyDMD.HankelDMD(svd_rank=4, d=12)` | `max_eig_err = 3.28e-15` | Exact Takens delay-embedding match |
+| `PyDMD.DMDc(svd_rank=-1)` | `max_eig_err = 1.32e-15` | Exact autonomous spectrum match |
 | `PySINDy.SINDy(STLSQ)` (`lorenz_sindy.csv`) | `max_coef_err = 8.45e-07` | Exact 7/30 sparse support & coefficients |
+| `PySINDy.SINDy(SR3)` (`lorenz_sindy.csv`) | `max_coef_err = 8.50e-12` | Exact 7/30 SR3 sparse recovery match |
+| `PySINDy.SINDy(SmoothedFiniteDifference)` (`lotka_volterra_sindy.csv`) | `max_coef_err = 2.76e-04` | Exact 4/12 Savitzky-Golay predator-prey match |
 | `PySINDy.SINDy.fit(X, u=U)` (`duffing_sindyc.csv`, deg=3) | `max_coef_err = 1.86e-07` | Exact 5/40 actuated Duffing nonlinear ODE match |
 | `PySINDy.SINDy(STLSQ)` (`cylinder_wake_meanfield.csv`) | `max_coef_err = 1.13e-05` | Exact 9/30 Noack/PNAS 3-mode fluid wake match |
 
