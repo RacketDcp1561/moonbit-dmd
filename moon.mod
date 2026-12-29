@@ -1,10 +1,10 @@
-name = "moonport/dmd"
+name = "RacketDcp1561/dmd"
 
 version = "0.1.0"
 
 readme = "README.md"
 
-repository = "https://github.com/moonport/moonbit-dmd"
+repository = "https://github.com/RacketDcp1561/moonbit-dmd"
 
 license = "Apache-2.0"
 

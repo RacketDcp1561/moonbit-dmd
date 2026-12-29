@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "moonport/dmd"
+package "RacketDcp1561/dmd"
 
 import {
   "moonbitlang/core/debug",

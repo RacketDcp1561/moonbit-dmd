@@ -1,4 +1,4 @@
-# moonport/dmd — Executable Package Examples
+# RacketDcp1561/dmd — Executable Package Examples
 
 Clean-room pure MoonBit Dynamic Mode Decomposition (Exact DMD, Forward-Backward DMD, Time-Delay Hankel-DMD, DMDc) and Sparse Identification of Nonlinear Dynamics (SINDy with STLSQ & SR3).
 

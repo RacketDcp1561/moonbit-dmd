@@ -37,7 +37,7 @@ function failUsage(message) {
 
 function usageText() {
   return [
-    `moonbit-dmd CLI v${CLI_VERSION} (moonport/dmd — pure MoonBit DMD & SINDy engine)`,
+    `moonbit-dmd CLI v${CLI_VERSION} (RacketDcp1561/dmd — pure MoonBit DMD & SINDy engine)`,
     "",
     "Usage:",
     "  node tools/dmd.cjs <command> [input.csv | --stdin] [options]",

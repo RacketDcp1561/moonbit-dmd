@@ -1,6 +1,6 @@
 # Sources & Legal Provenance (`SOURCES.md`)
 
-`moonbit-dmd` (`moonport/dmd`) is a clean-room pure-MoonBit implementation licensed under the verbatim **Apache License, Version 2.0** (see `LICENSE`, LF SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
+`moonbit-dmd` (`RacketDcp1561/dmd`) is a clean-room pure-MoonBit implementation licensed under the verbatim **Apache License, Version 2.0** (see `LICENSE`, LF SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
 
 Every benchmark fixture, numerical reference formula, and upstream inspiration in this repository is classified below under three provenance tiers.
 

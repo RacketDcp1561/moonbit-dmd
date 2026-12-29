@@ -1,4 +1,4 @@
-# moonbit-dmd (`moonport/dmd`)
+# moonbit-dmd (`RacketDcp1561/dmd`)
 
 Clean-room, zero-dependency pure-MoonBit engine for **Dynamic Mode Decomposition (DMD)** and **Sparse Identification of Nonlinear Dynamics (SINDy)**, inspired by [PyDMD](https://github.com/PyDMD/PyDMD) and [PySINDy](https://github.com/dynamicslab/pysindy).
 
@@ -82,14 +82,14 @@ Discovers sparse parsimonious ODEs $\dot{X} \approx \Theta(X)\Xi$ from time-seri
 
 ## Quickstart (Local Build & Verification)
 
-> **Publication status**: `moonport/dmd` is currently under pre-review preparation and not yet published to `mooncakes.io`; use a local clone or `moon work` workspace (as demonstrated in `examples/public_consumer/`).
+> **Publication status**: `RacketDcp1561/dmd` is currently under pre-review preparation and not yet published to `mooncakes.io`; use a local clone or `moon work` workspace (as demonstrated in `examples/public_consumer/`).
 
 ### 1. Build & Test Across All 3 Backends
 
 Requires MoonBit `moonc >= 1.0.0-rc1` (verified on `moonc v1.0.0-rc3+59b6157b9`):
 
 ```bash
-git clone https://github.com/moonport/moonbit-dmd.git
+git clone https://github.com/RacketDcp1561/moonbit-dmd.git
 cd moonbit-dmd
 
 python3 tools/check-moonc-version.py
