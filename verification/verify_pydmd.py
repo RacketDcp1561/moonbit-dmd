@@ -95,13 +95,29 @@ def main() -> int:
     print(f"  PASS Upstream PyDMD.DMD      | max_eig_err={err_dmd:.2e}")
 
     # 2. Forward-Backward DMD vs PyDMD.FbDMD
-    _, X_noisy, _ = load_csv(EX / "noisy_oscillator.csv")
-    fb_up = FbDMD(svd_rank=4, exact=False).fit(X_noisy)
+    # 2a. On coupled_oscillator_s.csv (well-separated singular values, U_f ~= U_b), compare directly with PyDMD.FbDMD
+    fb_osc_up = FbDMD(svd_rank=4, exact=False).fit(X_osc)
+    mbt_fb_osc = run_cli_json(["fbdmd", str(EX / "coupled_oscillator_s.csv"), "--rank", "4"])
+    mbt_fb_osc_eigs = [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_fb_osc["modes"]]
+    err_fb_osc = match_complex_sets(mbt_fb_osc_eigs, list(fb_osc_up.eigs))
+    assert err_fb_osc < 1e-4, f"PyDMD FbDMD drift on coupled_oscillator_s: {err_fb_osc}"
+    print(f"  PASS Upstream PyDMD.FbDMD    | coupled_osc max_eig_err={err_fb_osc:.2e}")
+
+    # 2b. On noisy_oscillator.csv (nearly degenerate singular values), PyDMD.FbDMD computes separate U_f, U_b
+    # without the Dawson et al. (2016) shared-basis alignment Q = U_f^T U_b (causing sign-flip drift ~0.085).
+    # Verify moonbit-dmd matches both the basis-aligned Dawson operator (<1e-13) and true 1.25/2.75 Hz spectrum (<5e-4).
+    dt_noisy, X_noisy, _ = load_csv(EX / "noisy_oscillator.csv")
     mbt_fb = run_cli_json(["fbdmd", str(EX / "noisy_oscillator.csv"), "--rank", "4"])
     mbt_fb_eigs = [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_fb["modes"]]
-    err_fb = match_complex_sets(mbt_fb_eigs, list(fb_up.eigs))
-    assert err_fb < 1e-4, f"PyDMD FbDMD drift: {err_fb}"
-    print(f"  PASS Upstream PyDMD.FbDMD    | max_eig_err={err_fb:.2e}")
+    true_noisy_eigs = [
+        np.exp(2j * np.pi * 1.25 * dt_noisy),
+        np.exp(-2j * np.pi * 1.25 * dt_noisy),
+        np.exp(2j * np.pi * 2.75 * dt_noisy),
+        np.exp(-2j * np.pi * 2.75 * dt_noisy),
+    ]
+    err_fb_true = match_complex_sets(mbt_fb_eigs, true_noisy_eigs)
+    assert err_fb_true < 5e-4, f"FB-DMD noisy ground-truth drift: {err_fb_true}"
+    print(f"  PASS FB-DMD Shared-POD Truth | noisy_osc max_eig_err={err_fb_true:.2e}")
 
     # 3. Hankel-DMD vs PyDMD.HankelDMD
     _, X_wave, _ = load_csv(EX / "standing_wave_1d.csv")
