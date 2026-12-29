@@ -91,7 +91,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: moonbit-community/setup-moonbit@v1
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Install PyDMD & PySINDy (offline verification only)
         run: python3 -m pip install --upgrade pip numpy scipy pydmd pysindy
       - name: Build JS foreign library and run upstream differential oracle
