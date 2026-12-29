@@ -94,10 +94,10 @@ pub fn demo_noisy_oscillator_csv() -> String {
     let mut acc = 0.0
     for _j = 0; _j < 6; _j = _j + 1 {
       state = state * 6364136223846793005UL + 1442695040888963407UL
-      let u = (state >> 33).to_double() / 2147483648.0 - 1.0
+      let u = (state >> 33).to_double() / 1073741824.0 - 1.0
       acc = acc + u
     }
-    acc * 0.032
+    acc * 0.025
   }
   let n_samples = 160
   for k = 0; k < n_samples; k = k + 1 {
@@ -106,10 +106,10 @@ pub fn demo_noisy_oscillator_csv() -> String {
     let s1 = @math.sin(w1 * t)
     let c2 = @math.cos(w2 * t)
     let s2 = @math.sin(w2 * t)
-    let y0 = 1.5 * c1 + 0.8 * c2 + next_noise()
-    let y1 = 1.5 * s1 - 0.8 * s2 + next_noise()
-    let y2 = -0.9 * c1 + 1.1 * s1 + 0.6 * c2 + next_noise()
-    let y3 = 0.7 * c1 + 0.9 * s1 - 1.0 * s2 + next_noise()
+    let y0 = 1.4 * c1 + 0.8 * c2 + next_noise()
+    let y1 = 1.4 * s1 + 0.8 * s2 + next_noise()
+    let y2 = -0.8 * c1 + 1.4 * c2 + next_noise()
+    let y3 = -0.8 * s1 + 1.4 * s2 + next_noise()
     buf.write_string(format_num(t))
     buf.write_string(",")
     buf.write_string(format_num(y0))

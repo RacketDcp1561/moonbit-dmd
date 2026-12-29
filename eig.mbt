@@ -242,40 +242,21 @@ pub fn real_schur(
         let a22 = t.get(u, u)
         (a11 + a22, a11 * a22 - a12 * a21)
       }
-      // Lookback for smallest starting row m in [l..u-2]
-      let mut m = u - 2
-      let mut p_val = 0.0
-      let mut q_val = 0.0
-      let mut r_val = 0.0
-      while m >= l {
-        let h00 = t.get(m, m)
-        let h11 = t.get(m + 1, m + 1)
-        let h01 = t.get(m, m + 1)
-        let h10 = t.get(m + 1, m)
-        let h21 = t.get(m + 2, m + 1)
-        let mut p0 = h00 * (h00 - shift_s) + shift_t + h01 * h10
-        let mut q0 = h10 * (h00 + h11 - shift_s)
-        let mut r0 = h10 * h21
-        let sc = p0.abs() + q0.abs() + r0.abs()
-        if sc > 0.0 {
-          p0 = p0 / sc
-          q0 = q0 / sc
-          r0 = r0 / sc
-        }
-        p_val = p0
-        q_val = q0
-        r_val = r0
-        if m == l {
-          break
-        }
-        let lhs = t.get(m, m - 1).abs() * (q0.abs() + r0.abs())
-        let rhs = eps *
-          p0.abs() *
-          (t.get(m - 1, m - 1).abs() + h00.abs() + h11.abs())
-        if lhs <= rhs {
-          break
-        }
-        m = m - 1
+      // Compute Francis double-shift first column at start of active unreduced block l
+      let m = l
+      let h00 = t.get(m, m)
+      let h11 = t.get(m + 1, m + 1)
+      let h01 = t.get(m, m + 1)
+      let h10 = t.get(m + 1, m)
+      let h21 = t.get(m + 2, m + 1)
+      let mut p_val = h00 * (h00 - shift_s) + shift_t + h01 * h10
+      let mut q_val = h10 * (h00 + h11 - shift_s)
+      let mut r_val = h10 * h21
+      let sc0 = p_val.abs() + q_val.abs() + r_val.abs()
+      if sc0 > 0.0 {
+        p_val = p_val / sc0
+        q_val = q_val / sc0
+        r_val = r_val / sc0
       }
       // Bulge chasing from k = m to u - 1
       for k = m; k <= u - 1; k = k + 1 {
@@ -506,7 +487,7 @@ pub fn eig_real(a : DenseMatrix) -> Result[EigResult, DmdError] {
         v[p] = Complex::from_real(b01)
         v[q] = Complex::new(alpha - t.get(p, p), beta)
       } else {
-        v[p] = Complex::new(alpha - t.get(q, q), -beta)
+        v[p] = Complex::new(alpha - t.get(q, q), beta)
         v[q] = Complex::from_real(b10)
       }
       let mut i = p - 1
