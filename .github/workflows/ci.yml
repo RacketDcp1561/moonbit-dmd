@@ -24,7 +24,9 @@ jobs:
         run: python3 -m pip install --upgrade pip numpy scipy
 
       - name: Install MoonBit toolchain
-        uses: moonbit-community/setup-moonbit@v1
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
       - name: 1. Check moonc >= 1.0.0-rc1 floor
         run: python3 tools/check-moonc-version.py
@@ -67,8 +69,8 @@ jobs:
         run: |
           moon run cmd/main --target js
           moon run cmd/audit_suite --target wasm-gc
-          moon run cmd/render_svg --target native | head -n 2
-          moon run cmd/render_html --target js | head -n 2
+          moon run cmd/render_svg --target native > /tmp/dmd_ci.svg && head -n 2 /tmp/dmd_ci.svg
+          moon run cmd/render_html --target js > /tmp/dmd_ci.html && head -n 2 /tmp/dmd_ci.html
           python3 tools/bench_perf.py
 
       - name: 11. Run independent NumPy/SciPy oracle & verify clean tree
