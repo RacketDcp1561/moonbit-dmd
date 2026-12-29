@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""35 end-to-end CLI subprocess contract tests for `tools/dmd.cjs`."""
+"""42 end-to-end CLI subprocess contract tests for `tools/dmd.cjs`."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def main() -> int:
 
     # 2. --version
     r = run_cli(["--version"])
-    assert r.returncode == 0 and b"moonbit-dmd 0.1.0" in r.stdout
+    assert r.returncode == 0 and b"moonbit-dmd 0.2.0" in r.stdout
     ok("version flag exits 0")
 
     # 3. Exact DMD on coupled_oscillator_s.csv
@@ -296,6 +296,75 @@ def main() -> int:
         r_bad_flag = run_cli(["dmd", str(EX / "coupled_oscillator_s.csv"), "--bogus-flag"])
         assert r_bad_cmd.returncode == 2 and r_bad_flag.returncode == 2
         ok("unknown subcommand & flag exit 2")
+
+        # 36. Optimal global amplitudes (--opt) reduces noisy RRMSE and certifies
+        r_plain = run_cli(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4"])
+        r_opt = run_cli(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--opt"])
+        assert r_plain.returncode == 0 and r_opt.returncode == 0
+        p_plain = json.loads(r_plain.stdout.decode("utf-8"))
+        p_opt = json.loads(r_opt.stdout.decode("utf-8"))
+        assert p_opt["variant"] == "exact_dmd_opt"
+        assert p_opt["rrmse"] < p_plain["rrmse"] * 0.75 and p_opt["audit"]["certified"] is True
+        ok("dmd --opt reduces noisy RRMSE & certifies")
+
+        # 37. TLSQ-DMD (--tlsq 4 --opt) further reduces noisy RRMSE and certifies
+        r_tlsq = run_cli(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--tlsq", "4", "--opt"])
+        assert r_tlsq.returncode == 0
+        p_tlsq = json.loads(r_tlsq.stdout.decode("utf-8"))
+        assert p_tlsq["variant"] == "tlsq_dmd"
+        assert p_tlsq["rrmse"] < 0.04 and p_tlsq["audit"]["certified"] is True
+        ok("dmd --tlsq 4 --opt denoises & certifies")
+
+        # 38. SINDYc on forced nonlinear Duffing oscillator discovers exact 5 terms
+        r_sc = run_cli(["sindyc", str(EX / "duffing_sindyc.csv"), "--degree", "3", "--threshold", "0.15"])
+        assert r_sc.returncode == 0
+        p_sc = json.loads(r_sc.stdout.decode("utf-8"))
+        assert p_sc["nonzero_terms"] == 5 and p_sc["audit"]["certified"] is True
+        ok("sindyc duffing_sindyc.csv (exact 5 terms)")
+
+        # 39. SINDy on Noack/PNAS 3-mode fluid cylinder wake discovers exact 9 terms
+        r_cw = run_cli(["sindy", str(EX / "cylinder_wake_meanfield.csv"), "--degree", "2", "--threshold", "0.1"])
+        assert r_cw.returncode == 0
+        p_cw = json.loads(r_cw.stdout.decode("utf-8"))
+        assert p_cw["nonzero_terms"] == 9 and p_cw["audit"]["certified"] is True
+        ok("sindy cylinder_wake_meanfield.csv (exact 9 terms)")
+
+        # 40. Hankel-DMD on real historical Hudson's Bay Lynx-Hare (1900-1920) dataset
+        r_lh = run_cli(["hankel", str(EX / "lynx_hare_1900_1920.csv"), "--delays", "5", "--rank", "6", "--max-rrmse", "0.45"])
+        assert r_lh.returncode == 0
+        p_lh = json.loads(r_lh.stdout.decode("utf-8"))
+        assert p_lh["audit"]["certified"] is True
+        assert any(0.08 < m["frequency_hz"] < 0.13 for m in p_lh["modes"])
+        ok("hankel lynx_hare_1900_1920.csv empirical ecology cycle")
+
+        # 41. audit/render-svg/render-html --mode sindyc
+        r_au = run_cli(["audit", str(EX / "duffing_sindyc.csv"), "--mode", "sindyc", "--degree", "3", "--threshold", "0.15"])
+        r_sv = run_cli(["render-svg", str(EX / "duffing_sindyc.csv"), "--mode", "sindyc", "--degree", "3", "--threshold", "0.15"])
+        r_ht = run_cli(["render-html", str(EX / "duffing_sindyc.csv"), "--mode", "sindyc", "--degree", "3", "--threshold", "0.15"])
+        assert r_au.returncode == 0 and json.loads(r_au.stdout.decode("utf-8"))["audit"]["certified"] is True
+        assert r_sv.returncode == 0 and r_sv.stdout.decode("utf-8").startswith("<svg ")
+        assert r_ht.returncode == 0 and "CERTIFIED" in r_ht.stdout.decode("utf-8")
+        ok("audit/render-svg/render-html --mode sindyc")
+
+        # 42. Nanoseconds & Hours TIME_UNIT SI invariance via diff gate
+        s_lines = (EX / "coupled_oscillator_s.csv").read_text(encoding="utf-8").splitlines()
+        ns_lines = []
+        for ln in s_lines:
+            if ln.startswith("# DT:"):
+                ns_lines.append("# DT: 20000000.0")
+            elif ln.startswith("# TIME_UNIT:"):
+                ns_lines.append("# TIME_UNIT: ns")
+            elif ln.startswith("#") or ln.startswith("t,") or not ln.strip():
+                ns_lines.append(ln)
+            else:
+                parts = ln.split(",")
+                parts[0] = repr(float(parts[0]) * 1e9)
+                ns_lines.append(",".join(parts))
+        ns_file = tmp / "osc_ns.csv"
+        ns_file.write_text("\n".join(ns_lines) + "\n", encoding="utf-8")
+        r_ns = run_cli(["diff", str(EX / "coupled_oscillator_s.csv"), str(ns_file), "--rank", "4", "--tol", "1e-11"])
+        assert r_ns.returncode == 0 and json.loads(r_ns.stdout.decode("utf-8"))["within_tolerance"] is True
+        ok("TIME_UNIT ns vs s SI invariance diff exits 0")
 
     print(f"PASS All {passed} CLI subprocess contract tests passed!")
     return 0

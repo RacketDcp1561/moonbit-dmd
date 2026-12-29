@@ -37,7 +37,14 @@ def load_csv(path: pathlib.Path):
                 if ku == "DT":
                     dt_raw = float(v)
                 elif ku == "TIME_UNIT":
-                    unit_scale = {"S": 1.0, "MS": 1e-3, "US": 1e-6, "MIN": 60.0}[v.upper()]
+                    unit_scale = {
+                        "NS": 1e-9,
+                        "US": 1e-6,
+                        "MS": 1e-3,
+                        "S": 1.0,
+                        "MIN": 60.0,
+                        "H": 3600.0,
+                    }[v.upper()]
                 elif ku == "CONTROLS":
                     controls_decl = [c.strip() for c in v.split(",") if c.strip()]
             continue
@@ -151,6 +158,54 @@ def main() -> int:
     err_si = float(np.max(np.abs(coef_mbt - coef_up)))
     assert err_si < 1e-2, f"PySINDy Lorenz drift: {err_si}"
     print(f"  PASS Upstream PySINDy STLSQ  | max_coef_err={err_si:.2e}")
+
+    # 6. Exact DMD with Jovanovic Optimal Amplitudes vs PyDMD.DMD(opt=True)
+    opt_up = DMD(svd_rank=4, exact=True, opt=True).fit(X_noisy)
+    mbt_opt = run_cli_json(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--opt"])
+    err_opt_eig = match_complex_sets(
+        [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_opt["modes"]],
+        list(opt_up.eigs),
+    )
+    opt_up_rrmse = float(np.linalg.norm(X_noisy - np.real(opt_up.reconstructed_data), "fro") / np.linalg.norm(X_noisy, "fro"))
+    err_opt_rrmse = abs(mbt_opt["rrmse"] - opt_up_rrmse)
+    assert err_opt_eig < 1e-11 and err_opt_rrmse < 1e-11, (err_opt_eig, err_opt_rrmse)
+    print(f"  PASS Upstream PyDMD(opt=True)| max_eig_err={err_opt_eig:.2e} | rrmse_err={err_opt_rrmse:.2e}")
+
+    # 7. Total Least Squares DMD vs PyDMD.DMD(svd_rank=4, tlsq_rank=4, exact=True, opt=False)
+    tlsq_up = DMD(svd_rank=4, tlsq_rank=4, exact=True, opt=False).fit(X_noisy)
+    mbt_tlsq = run_cli_json(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--tlsq", "4"])
+    err_tlsq_eig = match_complex_sets(
+        [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_tlsq["modes"]],
+        list(tlsq_up.eigs),
+    )
+    assert err_tlsq_eig < 1e-11, f"PyDMD TLSQ eig drift: {err_tlsq_eig}"
+    print(f"  PASS Upstream PyDMD(tlsq=4)  | max_eig_err={err_tlsq_eig:.2e}")
+
+    # 8. SINDy with Control (SINDYc) vs PySINDy.fit(X, u=U) on Forced Duffing
+    dt_d, X_d, U_d = load_csv(EX / "duffing_sindyc.csv")
+    sc_model = ps.SINDy(
+        optimizer=ps.STLSQ(threshold=0.15, alpha=1e-5),
+        feature_library=ps.PolynomialLibrary(degree=3, include_bias=True),
+        differentiation_method=ps.FiniteDifference(order=4),
+    )
+    sc_model.fit(X_d.T, t=dt_d, u=U_d.T)
+    mbt_sc = run_cli_json(["sindyc", str(EX / "duffing_sindyc.csv"), "--degree", "3", "--threshold", "0.15"])
+    err_sc = float(np.max(np.abs(np.array(mbt_sc["coefficients"]) - sc_model.coefficients().T)))
+    assert err_sc < 1e-2, f"PySINDy SINDYc Duffing drift: {err_sc}"
+    print(f"  PASS Upstream PySINDy SINDYc | max_coef_err={err_sc:.2e}")
+
+    # 9. Cylinder Wake 3-Mode Mean-Field SINDy vs PySINDy
+    dt_cw, X_cw, _ = load_csv(EX / "cylinder_wake_meanfield.csv")
+    cw_model = ps.SINDy(
+        optimizer=ps.STLSQ(threshold=0.1, alpha=1e-5),
+        feature_library=ps.PolynomialLibrary(degree=2, include_bias=True),
+        differentiation_method=ps.FiniteDifference(order=4),
+    )
+    cw_model.fit(X_cw.T, t=dt_cw)
+    mbt_cw = run_cli_json(["sindy", str(EX / "cylinder_wake_meanfield.csv"), "--degree", "2", "--threshold", "0.1"])
+    err_cw = float(np.max(np.abs(np.array(mbt_cw["coefficients"]) - cw_model.coefficients().T)))
+    assert err_cw < 1e-2, f"PySINDy Cylinder Wake drift: {err_cw}"
+    print(f"  PASS Upstream PySINDy Wake   | max_coef_err={err_cw:.2e}")
 
     print("PASS All upstream PyDMD and PySINDy differential checks succeeded!")
     return 0

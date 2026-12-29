@@ -52,7 +52,14 @@ def load_csv(path: pathlib.Path):
                     dt_raw = float(v)
                 elif ku == "TIME_UNIT":
                     vu = v.upper()
-                    unit_scale = {"S": 1.0, "MS": 1e-3, "US": 1e-6, "MIN": 60.0}[vu]
+                    unit_scale = {
+                        "NS": 1e-9,
+                        "US": 1e-6,
+                        "MS": 1e-3,
+                        "S": 1.0,
+                        "MIN": 60.0,
+                        "H": 3600.0,
+                    }[vu]
                 elif ku == "CONTROLS":
                     controls_decl = [c.strip() for c in v.split(",") if c.strip()]
             continue
@@ -101,19 +108,49 @@ def match_complex_sets(a: list[complex], b: list[complex]) -> float:
     return worst
 
 
-def oracle_exact_dmd(X: np.ndarray, dt: float, rank: int):
+def oracle_exact_dmd(X: np.ndarray, dt: float, rank: int, opt: bool = False):
     X1, X2 = X[:, :-1], X[:, 1:]
     U, S, Vt = np.linalg.svd(X1, full_matrices=False)
     Ur, Sr, Vr = U[:, :rank], S[:rank], Vt[:rank, :].T
     Atilde = Ur.T @ X2 @ Vr @ np.diag(1.0 / Sr)
     eigs, W = np.linalg.eig(Atilde)
     Phi = X2 @ Vr @ np.diag(1.0 / Sr) @ W
-    b, *_ = np.linalg.lstsq(Phi, X[:, 0], rcond=None)
     m = X.shape[1]
     V_pow = np.array([eigs**k for k in range(m)]).T
+    if opt:
+        P = (Phi.conj().T @ Phi) * np.conj(V_pow @ V_pow.conj().T)
+        q = np.conj(np.diag(V_pow @ X.T @ Phi))
+        b = np.linalg.solve(P, q)
+    else:
+        b, *_ = np.linalg.lstsq(Phi, X[:, 0], rcond=None)
     X_hat = np.real(Phi @ (b[:, None] * V_pow))
     rrmse = np.linalg.norm(X - X_hat, "fro") / np.linalg.norm(X, "fro")
     return eigs, np.log(eigs) / dt, rrmse
+
+
+def oracle_tlsq_dmd(X: np.ndarray, dt: float, rank: int, tlsq_rank: int, opt: bool = True):
+    X1, X2 = X[:, :-1], X[:, 1:]
+    Z = np.vstack([X1, X2])
+    _, _, Vtz = np.linalg.svd(Z, full_matrices=False)
+    Vq = Vtz[:tlsq_rank, :].T
+    X1c = (X1 @ Vq) @ Vq.T
+    X2c = (X2 @ Vq) @ Vq.T
+    U, S, Vt = np.linalg.svd(X1c, full_matrices=False)
+    Ur, Sr, Vr = U[:, :rank], S[:rank], Vt[:rank, :].T
+    Atilde = Ur.T @ X2c @ Vr @ np.diag(1.0 / Sr)
+    eigs, W = np.linalg.eig(Atilde)
+    Phi = X2c @ Vr @ np.diag(1.0 / Sr) @ W
+    m = X.shape[1]
+    V_pow = np.array([eigs**k for k in range(m)]).T
+    if opt:
+        P = (Phi.conj().T @ Phi) * np.conj(V_pow @ V_pow.conj().T)
+        q = np.conj(np.diag(V_pow @ X.T @ Phi))
+        b = np.linalg.solve(P, q)
+    else:
+        b, *_ = np.linalg.lstsq(Phi, X[:, 0], rcond=None)
+    X_hat = np.real(Phi @ (b[:, None] * V_pow))
+    rrmse = np.linalg.norm(X - X_hat, "fro") / np.linalg.norm(X, "fro")
+    return eigs, rrmse
 
 
 def oracle_fb_dmd(X: np.ndarray, dt: float, rank: int):
@@ -344,7 +381,48 @@ def main() -> int:
     assert lv_err < 1e-11 and mbt_lv["nonzero_terms"] == 4
     print(f"  PASS SINDy SavGol vs SciPy    | max_Xi_err={lv_err:.2e} | active_terms=4")
 
-    # 7. 3-backend drift (js vs wasm-gc vs native)
+    # 7. Jovanovic Optimal Amplitudes DMD & Hemati TLSQ-DMD vs NumPy
+    opt_eigs_ref, _, opt_rrmse_ref = oracle_exact_dmd(X_n, dt_n, 4, opt=True)
+    mbt_opt = run_cli_json(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--opt"])
+    opt_eig_err = match_complex_sets(
+        [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_opt["modes"]],
+        list(opt_eigs_ref),
+    )
+    opt_rrmse_err = abs(mbt_opt["rrmse"] - opt_rrmse_ref)
+    assert opt_eig_err < 1e-12 and opt_rrmse_err < 1e-12
+    print(f"  PASS Opt-DMD vs NumPy         | max_eig_err={opt_eig_err:.2e} | rrmse_err={opt_rrmse_err:.2e}")
+
+    tlsq_eigs_ref, tlsq_rrmse_ref = oracle_tlsq_dmd(X_n, dt_n, 4, 4, opt=True)
+    mbt_tlsq = run_cli_json(["dmd", str(EX / "noisy_oscillator.csv"), "--rank", "4", "--tlsq", "4", "--opt"])
+    tlsq_eig_err = match_complex_sets(
+        [complex(m["eigenvalue"]["re"], m["eigenvalue"]["im"]) for m in mbt_tlsq["modes"]],
+        list(tlsq_eigs_ref),
+    )
+    tlsq_rrmse_err = abs(mbt_tlsq["rrmse"] - tlsq_rrmse_ref)
+    assert tlsq_eig_err < 1e-12 and tlsq_rrmse_err < 1e-12
+    print(f"  PASS TLSQ-DMD vs NumPy        | max_eig_err={tlsq_eig_err:.2e} | rrmse_err={tlsq_rrmse_err:.2e}")
+
+    # 8. SINDYc Forced Duffing & Noack Cylinder Wake vs NumPy
+    dt_d, X_d, U_d = load_csv(EX / "duffing_sindyc.csv")
+    Z_d = np.vstack([X_d, U_d])
+    Theta_d = oracle_poly_library(Z_d, 3)
+    Xdot_d = oracle_diff_central4(X_d, dt_d)
+    Xi_d_ref = oracle_stlsq(Theta_d, Xdot_d.T, 0.15, 1e-5)
+    mbt_d = run_cli_json(["sindyc", str(EX / "duffing_sindyc.csv"), "--degree", "3", "--threshold", "0.15"])
+    duff_err = float(np.max(np.abs(np.array(mbt_d["coefficients"]) - Xi_d_ref)))
+    assert duff_err < 1e-11 and mbt_d["nonzero_terms"] == 5 and mbt_d["audit"]["certified"] is True
+    print(f"  PASS SINDYc Duffing vs NumPy  | max_Xi_err={duff_err:.2e} | active_terms=5")
+
+    dt_cw, X_cw, _ = load_csv(EX / "cylinder_wake_meanfield.csv")
+    Theta_cw = oracle_poly_library(X_cw, 2)
+    Xdot_cw = oracle_diff_central4(X_cw, dt_cw)
+    Xi_cw_ref = oracle_stlsq(Theta_cw, Xdot_cw.T, 0.1, 1e-5)
+    mbt_cw = run_cli_json(["sindy", str(EX / "cylinder_wake_meanfield.csv"), "--degree", "2", "--threshold", "0.1"])
+    cw_err = float(np.max(np.abs(np.array(mbt_cw["coefficients"]) - Xi_cw_ref)))
+    assert cw_err < 1e-11 and mbt_cw["nonzero_terms"] == 9 and mbt_cw["audit"]["certified"] is True
+    print(f"  PASS Cylinder Wake vs NumPy   | max_Xi_err={cw_err:.2e} | active_terms=9")
+
+    # 9. 3-backend drift (js vs wasm-gc vs native)
     verify_three_backends()
     print("PASS All independent NumPy/SciPy oracle and 3-backend parity checks succeeded!")
     return 0

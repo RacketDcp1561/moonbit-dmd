@@ -307,3 +307,169 @@ pub fn demo_lotka_volterra_csv() -> String {
   }
   buf.to_string()
 }
+
+///|
+/// Authentic historical Hudson's Bay Company Snowshoe Hare & Canadian Lynx fur-trapping
+/// time series (1900-1920, in thousands of pelts; Elton & Nicholson 1942 / Odum 1953).
+/// Public-domain empirical ecological dataset used in Brunton & Kutz and PySINDy tutorials.
+/// Time column `t` encodes elapsed years (0..20 corresponding to 1900..1920; dt = 1.0 year).
+pub fn demo_lynx_hare_1900_1920_csv() -> String {
+  let rows : Array[(Double, Double, Double)] = [
+    (0.0, 30.0, 4.0),
+    (1.0, 47.2, 6.1),
+    (2.0, 70.2, 9.8),
+    (3.0, 77.4, 35.2),
+    (4.0, 36.3, 59.4),
+    (5.0, 20.6, 41.7),
+    (6.0, 18.1, 19.0),
+    (7.0, 21.4, 13.0),
+    (8.0, 22.0, 8.3),
+    (9.0, 25.4, 9.1),
+    (10.0, 27.1, 7.4),
+    (11.0, 40.3, 8.0),
+    (12.0, 57.0, 12.3),
+    (13.0, 76.6, 19.5),
+    (14.0, 52.3, 45.7),
+    (15.0, 19.5, 51.1),
+    (16.0, 11.2, 29.7),
+    (17.0, 7.6, 15.8),
+    (18.0, 14.6, 9.7),
+    (19.0, 16.2, 10.1),
+    (20.0, 24.7, 8.6),
+  ]
+  let buf = StringBuilder()
+  buf.write_string("# NAME: lynx_hare_1900_1920\n")
+  buf.write_string("# DT: 1.0\n")
+  buf.write_string("# TIME_UNIT: s\n")
+  buf.write_string(
+    "# DESCRIPTION: Hudson's Bay Company empirical Hare-Lynx pelts (1900-1920, thousands; 1 unit = 1 year; Public Domain)\n",
+  )
+  buf.write_string("t,hare,lynx\n")
+  for i = 0; i < rows.length(); i = i + 1 {
+    let (t, h, l) = rows[i]
+    buf.write_string(format_num(t))
+    buf.write_string(",")
+    buf.write_string(format_num(h))
+    buf.write_string(",")
+    buf.write_string(format_num(l))
+    buf.write_string("\n")
+  }
+  buf.to_string()
+}
+
+///|
+/// Generate RK4-integrated forced Duffing nonlinear oscillator trajectory with actuation u(t)
+/// (dx/dt = v, dv/dt = x - 0.3*v - x^3 + 0.8*u) for SINDy with Control (SINDYc).
+pub fn demo_duffing_sindyc_csv() -> String {
+  let buf = StringBuilder()
+  buf.write_string("# NAME: duffing_sindyc\n")
+  buf.write_string("# DT: 0.02\n")
+  buf.write_string("# TIME_UNIT: s\n")
+  buf.write_string("# CONTROLS: u\n")
+  buf.write_string(
+    "# DESCRIPTION: Forced nonlinear Duffing oscillator (dx/dt=v, dv/dt=x-0.3*v-x^3+0.8*u) for SINDYc\n",
+  )
+  buf.write_string("t,x,v,u\n")
+  let ctrl_fn = fn(t : Double) -> Double {
+    1.5 * @math.sin(1.3 * t) + 0.8 * @math.cos(2.9 * t)
+  }
+  let rhs = fn(x : Double, v : Double, t : Double) -> (Double, Double) {
+    let u = ctrl_fn(t)
+    (v, x - 0.3 * v - x * x * x + 0.8 * u)
+  }
+  let dt = 0.02
+  let substeps = 10
+  let h = dt / substeps.to_double()
+  let mut x = 0.5
+  let mut v = 0.2
+  let n_samples = 360
+  for k = 0; k < n_samples; k = k + 1 {
+    let t = k.to_double() * dt
+    let u = ctrl_fn(t)
+    buf.write_string(format_num(t))
+    buf.write_string(",")
+    buf.write_string(format_num(x))
+    buf.write_string(",")
+    buf.write_string(format_num(v))
+    buf.write_string(",")
+    buf.write_string(format_num(u))
+    buf.write_string("\n")
+    for sub = 0; sub < substeps; sub = sub + 1 {
+      let ts = t + sub.to_double() * h
+      let (k1x, k1v) = rhs(x, v, ts)
+      let (k2x, k2v) = rhs(x + 0.5 * h * k1x, v + 0.5 * h * k1v, ts + 0.5 * h)
+      let (k3x, k3v) = rhs(x + 0.5 * h * k2x, v + 0.5 * h * k2v, ts + 0.5 * h)
+      let (k4x, k4v) = rhs(x + h * k3x, v + h * k3v, ts + h)
+      x = x + h / 6.0 * (k1x + 2.0 * k2x + 2.0 * k3x + k4x)
+      v = v + h / 6.0 * (k1v + 2.0 * k2v + 2.0 * k3v + k4v)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Generate RK4-integrated Noack et al. (2003) / Brunton et al. (2016) PNAS 3-mode
+/// fluid cylinder-wake vortex-shedding mean-field oscillator:
+///   dx/dt = 0.25*x - 1.0*y - 0.25*x*z
+///   dy/dt = 1.0*x + 0.25*y - 0.25*y*z
+///   dz/dt = -1.0*z + 1.0*x^2 + 1.0*y^2
+pub fn demo_cylinder_wake_csv() -> String {
+  let buf = StringBuilder()
+  buf.write_string("# NAME: cylinder_wake_meanfield\n")
+  buf.write_string("# DT: 0.02\n")
+  buf.write_string("# TIME_UNIT: s\n")
+  buf.write_string(
+    "# DESCRIPTION: Noack (2003) / Brunton (2016) 3-mode cylinder wake mean-field vortex shedding ODE\n",
+  )
+  buf.write_string("t,x,y,z\n")
+  let mu = 0.25
+  let omega = 1.0
+  let a_coef = -0.25
+  let lam = 1.0
+  let rhs = fn(s : Array[Double]) -> Array[Double] {
+    [
+      mu * s[0] - omega * s[1] + a_coef * s[0] * s[2],
+      omega * s[0] + mu * s[1] + a_coef * s[1] * s[2],
+      -lam * (s[2] - s[0] * s[0] - s[1] * s[1]),
+    ]
+  }
+  let dt = 0.02
+  let substeps = 10
+  let h = dt / substeps.to_double()
+  let mut st : Array[Double] = [0.2, 0.0, 1.4]
+  let n_samples = 360
+  for k = 0; k < n_samples; k = k + 1 {
+    let t = k.to_double() * dt
+    buf.write_string(format_num(t))
+    buf.write_string(",")
+    buf.write_string(format_num(st[0]))
+    buf.write_string(",")
+    buf.write_string(format_num(st[1]))
+    buf.write_string(",")
+    buf.write_string(format_num(st[2]))
+    buf.write_string("\n")
+    for _sub = 0; _sub < substeps; _sub = _sub + 1 {
+      let k1 = rhs(st)
+      let s2 = [
+        st[0] + 0.5 * h * k1[0],
+        st[1] + 0.5 * h * k1[1],
+        st[2] + 0.5 * h * k1[2],
+      ]
+      let k2 = rhs(s2)
+      let s3 = [
+        st[0] + 0.5 * h * k2[0],
+        st[1] + 0.5 * h * k2[1],
+        st[2] + 0.5 * h * k2[2],
+      ]
+      let k3 = rhs(s3)
+      let s4 = [st[0] + h * k3[0], st[1] + h * k3[1], st[2] + h * k3[2]]
+      let k4 = rhs(s4)
+      st = [
+        st[0] + h / 6.0 * (k1[0] + 2.0 * k2[0] + 2.0 * k3[0] + k4[0]),
+        st[1] + h / 6.0 * (k1[1] + 2.0 * k2[1] + 2.0 * k3[1] + k4[1]),
+        st[2] + h / 6.0 * (k1[2] + 2.0 * k2[2] + 2.0 * k3[2] + k4[2]),
+      ]
+    }
+  }
+  buf.to_string()
+}

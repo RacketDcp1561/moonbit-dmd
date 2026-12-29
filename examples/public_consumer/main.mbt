@@ -19,8 +19,26 @@ fn main {
   let wave_res = @dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv())
   let ctrl_res = @dmd.parse_dmd_csv(@dmd.demo_forced_actuator_csv())
   let lorenz_res = @dmd.parse_dmd_csv(@dmd.demo_lorenz_csv())
-  match (osc_s_res, osc_ms_res, noisy_res, wave_res, ctrl_res, lorenz_res) {
-    (Ok(osc_s), Ok(osc_ms), Ok(noisy), Ok(wave), Ok(ctrl), Ok(lorenz)) => {
+  let duffing_res = @dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv())
+  match
+    (
+      osc_s_res,
+      osc_ms_res,
+      noisy_res,
+      wave_res,
+      ctrl_res,
+      lorenz_res,
+      duffing_res,
+    ) {
+    (
+      Ok(osc_s),
+      Ok(osc_ms),
+      Ok(noisy),
+      Ok(wave),
+      Ok(ctrl),
+      Ok(lorenz),
+      Ok(duffing),
+    ) => {
       let cfg : @dmd.DmdConfig = {
         svd_rank: @dmd.Fixed(4),
         exact_modes: true,
@@ -49,8 +67,26 @@ fn main {
         optimizer: @dmd.STLSQ(0.5, 1.0e-5, 25),
       }
       let r_si = @dmd.fit_sindy(lorenz, scfg)
-      match (r_s, r_ms, r_fb, r_hk, r_dc, r_si) {
-        (Ok(d_s), Ok(d_ms), Ok(d_fb), Ok(d_hk), Ok(d_dc), Ok(d_si)) => {
+      let r_tlsq = @dmd.fit_tlsq_dmd(noisy, 4, cfg, true)
+      let dcfg : @dmd.SindyConfig = {
+        poly_degree: 3,
+        include_bias: true,
+        fourier_n_freq: 0,
+        diff_method: @dmd.Central4,
+        optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+      }
+      let r_sc = @dmd.fit_sindy_control(duffing, dcfg)
+      match (r_s, r_ms, r_fb, r_hk, r_dc, r_si, r_tlsq, r_sc) {
+        (
+          Ok(d_s),
+          Ok(d_ms),
+          Ok(d_fb),
+          Ok(d_hk),
+          Ok(d_dc),
+          Ok(d_si),
+          Ok(d_tlsq),
+          Ok(d_sc),
+        ) => {
           let acfg = @dmd.AuditConfig::default()
           let c_s = @dmd.audit_dmd(osc_s, d_s, acfg)
           let c_ms = @dmd.audit_dmd(osc_ms, d_ms, acfg)
@@ -58,6 +94,8 @@ fn main {
           let c_hk = @dmd.audit_dmd(wave, d_hk, acfg)
           let c_dc = @dmd.audit_dmdc(ctrl, d_dc, acfg)
           let c_si = @dmd.audit_sindy(lorenz, d_si, scfg, acfg)
+          let c_tlsq = @dmd.audit_tlsq_dmd(noisy, d_tlsq, 4, acfg)
+          let c_sc = @dmd.audit_sindy_control(duffing, d_sc, dcfg, acfg)
           let diff = @dmd.diff_dmd_results(d_s, d_ms, 1.0e-12)
           let fc_res = @dmd.forecast_dmd(d_s, 160)
           match fc_res {
@@ -70,6 +108,8 @@ fn main {
                 c_hk.certified &&
                 c_dc.certified &&
                 c_si.certified &&
+                c_tlsq.certified &&
+                c_sc.certified &&
                 diff.within_tolerance &&
                 c_s.sha256_fingerprint == c_ms.sha256_fingerprint
               let buf = StringBuilder()
@@ -85,6 +125,12 @@ fn main {
               buf.write_string(if c_dc.certified { "true" } else { "false" })
               buf.write_string(",\"sindy_certified\":")
               buf.write_string(if c_si.certified { "true" } else { "false" })
+              buf.write_string(",\"tlsq_certified\":")
+              buf.write_string(if c_tlsq.certified { "true" } else { "false" })
+              buf.write_string(",\"sindyc_certified\":")
+              buf.write_string(if c_sc.certified { "true" } else { "false" })
+              buf.write_string(",\"sindyc_active_terms\":")
+              buf.write_string(d_sc.nonzero_terms.to_string())
               buf.write_string(",\"utf16_unit_invariance\":")
               buf.write_string(if diff.within_tolerance { "true" } else { "false" })
               buf.write_string(",\"dmd_sha256\":\"")

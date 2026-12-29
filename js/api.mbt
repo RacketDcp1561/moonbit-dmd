@@ -128,6 +128,12 @@ pub fn demo_dataset_csv(name : String) -> String {
     @dmd.demo_lorenz_csv()
   } else if name == "lotka_volterra_sindy" {
     @dmd.demo_lotka_volterra_csv()
+  } else if name == "lynx_hare_1900_1920" {
+    @dmd.demo_lynx_hare_1900_1920_csv()
+  } else if name == "duffing_sindyc" {
+    @dmd.demo_duffing_sindyc_csv()
+  } else if name == "cylinder_wake_meanfield" {
+    @dmd.demo_cylinder_wake_csv()
   } else {
     ""
   }
@@ -155,6 +161,58 @@ pub fn run_dmd_bytes(
     Err(e) => return @dmd.error_to_json(e)
   }
   let cert = @dmd.audit_dmd(ds, res, make_audit_cfg(max_rrmse))
+  @dmd.dmd_result_to_json(ds, res, Some(cert))
+}
+
+///|
+#export_name("run_dmd_opt_bytes")
+pub fn run_dmd_opt_bytes(
+  raw : Bytes,
+  rank : Int32,
+  exact_modes : Bool,
+  max_rrmse : Double,
+) -> String {
+  let ds = match @dmd.parse_dmd_bytes(raw) {
+    Ok(d) => d
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: parse_rank(rank),
+    exact_modes,
+    stability_tol: 1.0e-3,
+  }
+  let res = match @dmd.fit_dmd_opt(ds, cfg) {
+    Ok(r) => r
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cert = @dmd.audit_dmd(ds, res, make_audit_cfg(max_rrmse))
+  @dmd.dmd_result_to_json(ds, res, Some(cert))
+}
+
+///|
+#export_name("run_tlsq_dmd_bytes")
+pub fn run_tlsq_dmd_bytes(
+  raw : Bytes,
+  rank : Int32,
+  tlsq_rank : Int32,
+  exact_modes : Bool,
+  use_opt : Bool,
+  max_rrmse : Double,
+) -> String {
+  let ds = match @dmd.parse_dmd_bytes(raw) {
+    Ok(d) => d
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: parse_rank(rank),
+    exact_modes,
+    stability_tol: 1.0e-3,
+  }
+  let res = match @dmd.fit_tlsq_dmd(ds, tlsq_rank, cfg, use_opt) {
+    Ok(r) => r
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cert = @dmd.audit_tlsq_dmd(ds, res, tlsq_rank, make_audit_cfg(max_rrmse))
   @dmd.dmd_result_to_json(ds, res, Some(cert))
 }
 
@@ -263,6 +321,40 @@ pub fn run_sindy_bytes(
     Err(e) => return @dmd.error_to_json(e)
   }
   let cert = @dmd.audit_sindy(ds, res, cfg, make_audit_cfg(max_rrmse))
+  @dmd.sindy_result_to_json(ds, res, Some(cert))
+}
+
+///|
+#export_name("run_sindyc_bytes")
+pub fn run_sindyc_bytes(
+  raw : Bytes,
+  poly_degree : Int32,
+  fourier_freq : Int32,
+  diff_mode : String,
+  sg_window : Int32,
+  sg_order : Int32,
+  optimizer : String,
+  threshold : Double,
+  alpha_or_nu : Double,
+  max_rrmse : Double,
+) -> String {
+  let ds = match @dmd.parse_dmd_bytes(raw) {
+    Ok(d) => d
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cfg = match
+    parse_sindy_config(
+      poly_degree, fourier_freq, diff_mode, sg_window, sg_order, optimizer, threshold,
+      alpha_or_nu,
+    ) {
+    Ok(c) => c
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let res = match @dmd.fit_sindy_control(ds, cfg) {
+    Ok(r) => r
+    Err(e) => return @dmd.error_to_json(e)
+  }
+  let cert = @dmd.audit_sindy_control(ds, res, cfg, make_audit_cfg(max_rrmse))
   @dmd.sindy_result_to_json(ds, res, Some(cert))
 }
 
@@ -403,12 +495,27 @@ pub fn run_audit_bytes(
       }
       Err(e) => @dmd.error_to_json(e)
     }
+  } else if mode == "sindyc" {
+    let scfg : @dmd.SindyConfig = {
+      poly_degree,
+      include_bias: true,
+      fourier_n_freq: 0,
+      diff_method: @dmd.Central4,
+      optimizer: @dmd.STLSQ(threshold, 1.0e-5, 25),
+    }
+    match @dmd.fit_sindy_control(ds, scfg) {
+      Ok(r) => {
+        let cert = @dmd.audit_sindy_control(ds, r, scfg, acfg)
+        "{\"ok\":true,\"audit\":" + @dmd.audit_to_json(cert) + "}"
+      }
+      Err(e) => @dmd.error_to_json(e)
+    }
   } else {
     @dmd.error_to_json(
       @dmd.InvalidInput(
         "unknown audit mode '" +
         mode +
-        "' (expected dmd, fbdmd, hankel, dmdc, or sindy)",
+        "' (expected dmd, fbdmd, hankel, dmdc, sindy, or sindyc)",
       ),
     )
   }
@@ -496,6 +603,18 @@ pub fn run_render_svg_bytes(
       Ok(r) => content_envelope("svg", @dmd.render_sindy_svg(ds, r))
       Err(e) => @dmd.error_to_json(e)
     }
+  } else if mode == "sindyc" {
+    let scfg : @dmd.SindyConfig = {
+      poly_degree,
+      include_bias: true,
+      fourier_n_freq: 0,
+      diff_method: @dmd.Central4,
+      optimizer: @dmd.STLSQ(threshold, 1.0e-5, 25),
+    }
+    match @dmd.fit_sindy_control(ds, scfg) {
+      Ok(r) => content_envelope("svg", @dmd.render_sindy_svg(ds, r))
+      Err(e) => @dmd.error_to_json(e)
+    }
   } else if mode == "dmdc" {
     match @dmd.fit_dmdc(ds, @dmd.DmdcConfig::default()) {
       Ok(r) => content_envelope("svg", @dmd.render_dmdc_svg(ds, r))
@@ -569,6 +688,21 @@ pub fn run_render_html_bytes(
     match @dmd.fit_sindy(ds, scfg) {
       Ok(r) => {
         let cert = @dmd.audit_sindy(ds, r, scfg, acfg)
+        content_envelope("html", @dmd.render_sindy_html(ds, r, cert))
+      }
+      Err(e) => @dmd.error_to_json(e)
+    }
+  } else if mode == "sindyc" {
+    let scfg : @dmd.SindyConfig = {
+      poly_degree,
+      include_bias: true,
+      fourier_n_freq: 0,
+      diff_method: @dmd.Central4,
+      optimizer: @dmd.STLSQ(threshold, 1.0e-5, 25),
+    }
+    match @dmd.fit_sindy_control(ds, scfg) {
+      Ok(r) => {
+        let cert = @dmd.audit_sindy_control(ds, r, scfg, acfg)
         content_envelope("html", @dmd.render_sindy_html(ds, r, cert))
       }
       Err(e) => @dmd.error_to_json(e)

@@ -156,3 +156,67 @@ test "doc_sindy_lorenz_discovery" {
   assert_true(cert.certified)
 }
 ```
+
+## 7. Total Least Squares DMD (`fit_tlsq_dmd`) & Optimal Global Amplitudes (`fit_dmd_opt`)
+
+```mbt check
+///|
+test "doc_tlsq_and_optimal_amplitudes_dmd" {
+  let ds = match @dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()) {
+    Ok(d) => d
+    Err(e) => fail(e.message())
+  }
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: true,
+    stability_tol: 1.0e-3,
+  }
+  let opt_res = match @dmd.fit_dmd_opt(ds, cfg) {
+    Ok(r) => r
+    Err(e) => fail(e.message())
+  }
+  let tlsq_res = match @dmd.fit_tlsq_dmd(ds, 4, cfg, true) {
+    Ok(r) => r
+    Err(e) => fail(e.message())
+  }
+  assert_true(tlsq_res.rrmse < opt_res.rrmse)
+  assert_true(
+    @dmd.audit_dmd(ds, opt_res, @dmd.AuditConfig::default()).certified,
+  )
+  assert_true(
+    @dmd.audit_tlsq_dmd(ds, tlsq_res, 4, @dmd.AuditConfig::default()).certified,
+  )
+}
+```
+
+## 8. SINDy with Control (`SINDYc` — Forced Nonlinear Duffing Oscillator)
+
+```mbt check
+///|
+test "doc_sindyc_forced_duffing_discovery" {
+  let ds = match @dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv()) {
+    Ok(d) => d
+    Err(e) => fail(e.message())
+  }
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 3,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+  }
+  let res = match @dmd.fit_sindy_control(ds, scfg) {
+    Ok(r) => r
+    Err(e) => fail(e.message())
+  }
+  assert_eq(res.nonzero_terms, 5)
+  assert_true(res.rollout_rrmse < 1.0e-3)
+  let cert = @dmd.audit_sindy_control(
+    ds,
+    res,
+    scfg,
+    @dmd.AuditConfig::default(),
+  )
+  assert_true(cert.certified)
+}
+```

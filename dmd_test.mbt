@@ -1308,3 +1308,420 @@ test "json_serializers_emit_schema_version_and_valid_structure" {
   let j_err = @dmd.error_to_json(@dmd.InvalidInput("bad rank"))
   assert_true(j_err.contains("\"ok\":false"))
 }
+
+///|
+test "time_unit_ns_us_ms_s_min_h_si_invariance" {
+  let base_ds = unwrap_ok(
+    @dmd.parse_dmd_csv(@dmd.demo_coupled_oscillator_csv()),
+  )
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: true,
+    stability_tol: 1.0e-3,
+  }
+  let base_res = unwrap_ok(@dmd.fit_dmd(base_ds, cfg))
+  let base_cert = @dmd.audit_dmd(base_ds, base_res, @dmd.AuditConfig::default())
+  let units : Array[@dmd.TimeUnit] = [
+    @dmd.Nanoseconds,
+    @dmd.Microseconds,
+    @dmd.Milliseconds,
+    @dmd.Minutes,
+    @dmd.Hours,
+  ]
+  for i = 0; i < units.length(); i = i + 1 {
+    let u = units[i]
+    let scaled_ds : @dmd.SnapshotDataset = {
+      ..base_ds,
+      time_unit: u,
+      dt_raw: base_ds.dt_seconds / u.to_seconds(),
+    }
+    let csv = @dmd.encode_dmd_csv(scaled_ds)
+    let reparsed = unwrap_ok(@dmd.parse_dmd_csv(csv))
+    assert_eq(reparsed.time_unit, u)
+    assert_near(reparsed.dt_seconds, base_ds.dt_seconds, 1.0e-14)
+    let r = unwrap_ok(@dmd.fit_dmd(reparsed, cfg))
+    let diff = @dmd.diff_dmd_results(base_res, r, 1.0e-11)
+    assert_true(diff.within_tolerance)
+    let cert = @dmd.audit_dmd(reparsed, r, @dmd.AuditConfig::default())
+    assert_true(cert.certified)
+    assert_eq(cert.sha256_fingerprint, base_cert.sha256_fingerprint)
+  }
+}
+
+///|
+test "dmd_optimal_amplitudes_reduces_noisy_rrmse_and_audits" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()))
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: true,
+    stability_tol: 1.0e-3,
+  }
+  let plain = unwrap_ok(@dmd.fit_dmd(ds, cfg))
+  let opt = unwrap_ok(@dmd.fit_dmd_opt(ds, cfg))
+  assert_eq(opt.variant, "exact_dmd_opt")
+  assert_true(opt.rrmse < plain.rrmse * 0.75)
+  let cert = @dmd.audit_dmd(ds, opt, @dmd.AuditConfig::default())
+  assert_true(cert.certified)
+}
+
+///|
+test "dmd_optimal_amplitudes_exact_on_noiseless_oscillator" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_coupled_oscillator_csv()))
+  let opt = unwrap_ok(
+    @dmd.fit_dmd_opt(ds, {
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_true(opt.rrmse < 1.0e-12)
+  assert_true(@dmd.audit_dmd(ds, opt, @dmd.AuditConfig::default()).certified)
+}
+
+///|
+test "tlsq_dmd_denoises_noisy_oscillator_and_audits" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()))
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: true,
+    stability_tol: 1.0e-3,
+  }
+  let plain = unwrap_ok(@dmd.fit_dmd(ds, cfg))
+  let tlsq = unwrap_ok(@dmd.fit_tlsq_dmd(ds, 4, cfg, true))
+  assert_eq(tlsq.variant, "tlsq_dmd")
+  assert_true(tlsq.rrmse < plain.rrmse * 0.5)
+  // Both audit_dmd (when tlsq_rank == rank) and audit_tlsq_dmd certify cleanly
+  assert_true(@dmd.audit_dmd(ds, tlsq, @dmd.AuditConfig::default()).certified)
+  assert_true(
+    @dmd.audit_tlsq_dmd(ds, tlsq, 4, @dmd.AuditConfig::default()).certified,
+  )
+  // Also test tlsq_rank != rank (tlsq_rank=6, svd_rank=4) via audit_tlsq_dmd
+  let tlsq6 = unwrap_ok(@dmd.fit_tlsq_dmd(ds, 6, cfg, true))
+  assert_true(
+    @dmd.audit_tlsq_dmd(ds, tlsq6, 6, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "tlsq_dmd_invalid_rank_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()))
+  assert_true(
+    @dmd.fit_tlsq_dmd(ds, 0, @dmd.DmdConfig::default(), false) is Err(_),
+  )
+}
+
+///|
+test "dmd_pairs_recovers_modes_from_shuffled_non_sequential_pairs" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_coupled_oscillator_csv()))
+  let m = ds.states.cols
+  let n = ds.states.rows
+  let k_pairs = m - 1
+  // Permute snapshot pairs non-sequentially (stride 7 mod k_pairs, gcd(7, 119)=7 -> use stride 5, gcd(5,119)=1)
+  let x_mat = @dmd.DenseMatrix::zeros(n, k_pairs)
+  let y_mat = @dmd.DenseMatrix::zeros(n, k_pairs)
+  for j = 0; j < k_pairs; j = j + 1 {
+    let src = j * 5 % k_pairs
+    for s = 0; s < n; s = s + 1 {
+      x_mat.set(s, j, ds.states.get(s, src))
+      y_mat.set(s, j, ds.states.get(s, src + 1))
+    }
+  }
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: true,
+    stability_tol: 1.0e-3,
+  }
+  let seq_res = unwrap_ok(@dmd.fit_dmd(ds, cfg))
+  let pair_res = unwrap_ok(@dmd.fit_dmd_pairs(x_mat, y_mat, ds.dt_seconds, cfg))
+  assert_eq(pair_res.variant, "paired_dmd")
+  assert_true(pair_res.rrmse < 1.0e-12)
+  let diff = @dmd.diff_dmd_results(seq_res, pair_res, 1.0e-11)
+  assert_true(diff.within_tolerance)
+}
+
+///|
+test "hankel_fb_dmd_sets_variant_and_passes_strict_atilde_audit" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv()))
+  let res = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds, {
+      delays: 10,
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      use_fb: true,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_eq(res.variant, "hankel_fb_dmd")
+  assert_true(res.rrmse < 1.0e-10)
+  let cert = @dmd.audit_dmd(ds, res, @dmd.AuditConfig::default())
+  assert_true(cert.certified)
+}
+
+///|
+test "sindy_multi_trajectory_lorenz_discovers_exact_7_terms" {
+  let dt = 0.01
+  let sigma = 10.0
+  let rho = 28.0
+  let beta = 8.0 / 3.0
+  let gen_traj = fn(x0 : Array[Double], m : Int32) -> @dmd.DenseMatrix {
+    let mat = @dmd.DenseMatrix::zeros(3, m)
+    let mut s = x0.copy()
+    let h = dt / 10.0
+    for k = 0; k < m; k = k + 1 {
+      mat.set(0, k, s[0])
+      mat.set(1, k, s[1])
+      mat.set(2, k, s[2])
+      for _sub = 0; _sub < 10; _sub = _sub + 1 {
+        let f = fn(v : Array[Double]) -> Array[Double] {
+          [
+            sigma * (v[1] - v[0]),
+            v[0] * (rho - v[2]) - v[1],
+            v[0] * v[1] - beta * v[2],
+          ]
+        }
+        let k1 = f(s)
+        let k2 = f([
+          s[0] + 0.5 * h * k1[0],
+          s[1] + 0.5 * h * k1[1],
+          s[2] + 0.5 * h * k1[2],
+        ])
+        let k3 = f([
+          s[0] + 0.5 * h * k2[0],
+          s[1] + 0.5 * h * k2[1],
+          s[2] + 0.5 * h * k2[2],
+        ])
+        let k4 = f([s[0] + h * k3[0], s[1] + h * k3[1], s[2] + h * k3[2]])
+        s = [
+          s[0] + h / 6.0 * (k1[0] + 2.0 * k2[0] + 2.0 * k3[0] + k4[0]),
+          s[1] + h / 6.0 * (k1[1] + 2.0 * k2[1] + 2.0 * k3[1] + k4[1]),
+          s[2] + h / 6.0 * (k1[2] + 2.0 * k2[2] + 2.0 * k3[2] + k4[2]),
+        ]
+      }
+    }
+    mat
+  }
+  let t1 = gen_traj([-8.0, 8.0, 27.0], 110)
+  let t2 = gen_traj([5.0, -4.0, 20.0], 110)
+  let t3 = gen_traj([1.0, 2.0, 15.0], 110)
+  let res = unwrap_ok(
+    @dmd.fit_sindy_multi([t1, t2, t3], ["x", "y", "z"], dt, {
+      poly_degree: 2,
+      include_bias: true,
+      fourier_n_freq: 0,
+      diff_method: @dmd.Central4,
+      optimizer: @dmd.STLSQ(0.5, 1.0e-5, 25),
+    }),
+  )
+  assert_eq(res.nonzero_terms, 7)
+  assert_true(res.derivative_rrmse < 1.0e-3)
+  assert_true(res.rollout_rrmse < 5.0e-3)
+  assert_near(res.coefficients.get(1, 0), -10.0, 5.0e-3)
+  assert_near(res.coefficients.get(2, 0), 10.0, 5.0e-3)
+  assert_near(res.coefficients.get(1, 1), 28.0, 5.0e-3)
+}
+
+///|
+test "sindy_multi_trajectory_rejects_empty_and_mismatched_dims" {
+  assert_true(
+    @dmd.fit_sindy_multi([], ["x"], 0.01, @dmd.SindyConfig::default()) is Err(_),
+  )
+  let a = @dmd.DenseMatrix::zeros(2, 10)
+  let b = @dmd.DenseMatrix::zeros(3, 10)
+  assert_true(
+    @dmd.fit_sindy_multi([a, b], ["x", "y"], 0.01, @dmd.SindyConfig::default())
+    is Err(_),
+  )
+}
+
+///|
+test "sindyc_duffing_discovers_exact_5_terms_and_passes_audit" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 3,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy_control(ds, scfg))
+  assert_eq(res.nonzero_terms, 5)
+  assert_true(res.derivative_rrmse < 1.0e-4)
+  assert_true(res.rollout_rrmse < 1.0e-3)
+  let eq1 = @dmd.format_sindy_equation(res.equations[1])
+  assert_true(eq1.contains("x^3"))
+  assert_true(eq1.contains("*u"))
+  let cert = @dmd.audit_sindy_control(
+    ds,
+    res,
+    scfg,
+    @dmd.AuditConfig::default(),
+  )
+  assert_true(cert.certified)
+}
+
+///|
+test "sindyc_sr3_duffing_discovers_exact_5_terms" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 3,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.SR3(0.15, 1.0, false, 80),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy_control(ds, scfg))
+  assert_eq(res.nonzero_terms, 5)
+  assert_true(
+    @dmd.audit_sindy_control(ds, res, scfg, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "sindyc_rejects_dataset_without_controls" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_lorenz_csv()))
+  assert_true(@dmd.fit_sindy_control(ds, @dmd.SindyConfig::default()) is Err(_))
+}
+
+///|
+test "cylinder_wake_meanfield_sindy_discovers_exact_9_terms" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_cylinder_wake_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 2,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.1, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy(ds, scfg))
+  assert_eq(res.nonzero_terms, 9)
+  assert_true(res.derivative_rrmse < 1.0e-4)
+  assert_true(res.rollout_rrmse < 1.0e-4)
+  assert_true(
+    @dmd.audit_sindy(ds, res, scfg, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "lynx_hare_1900_1920_empirical_ecology_hankel_and_sindy" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_lynx_hare_1900_1920_csv()))
+  assert_eq(ds.states.rows, 2)
+  assert_eq(ds.states.cols, 21)
+  assert_near(ds.states.get(0, 0), 30.0, 1.0e-12)
+  assert_near(ds.states.get(1, 0), 4.0, 1.0e-12)
+  assert_near(ds.states.get(0, 20), 24.7, 1.0e-12)
+  assert_near(ds.states.get(1, 20), 8.6, 1.0e-12)
+  let hk = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds, {
+      delays: 5,
+      svd_rank: @dmd.Fixed(6),
+      exact_modes: true,
+      use_fb: false,
+      stability_tol: 1.0e-2,
+    }),
+  )
+  // Dominant non-DC oscillatory mode recovers ~9-10 year predator-prey cycle
+  let mut found_cycle = false
+  for i = 0; i < hk.modes.length(); i = i + 1 {
+    let m = hk.modes[i]
+    if m.frequency_hz > 0.08 &&
+      m.frequency_hz < 0.13 &&
+      m.period_seconds > 7.5 &&
+      m.period_seconds < 12.5 {
+      found_cycle = true
+    }
+  }
+  assert_true(found_cycle)
+  // Independent audit certifies operator & reconstruction when threshold allows empirical noise
+  let acfg : @dmd.AuditConfig = {
+    ..@dmd.AuditConfig::default(),
+    max_rrmse: 0.45,
+  }
+  assert_true(@dmd.audit_dmd(ds, hk, acfg).certified)
+}
+
+///|
+test "p0_5_tamper_hankel_atilde_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv()))
+  let res = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds, {
+      delays: 12,
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      use_fb: false,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_true(@dmd.audit_dmd(ds, res, @dmd.AuditConfig::default()).certified)
+  let bad_atilde = res.atilde.clone()
+  bad_atilde.set(0, 0, bad_atilde.get(0, 0) + 0.05)
+  let tampered : @dmd.DmdResult = { ..res, atilde: bad_atilde, }
+  assert_false(
+    @dmd.audit_dmd(ds, tampered, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "p0_5_tamper_hankel_fb_atilde_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv()))
+  let res = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds, {
+      delays: 10,
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      use_fb: true,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_true(@dmd.audit_dmd(ds, res, @dmd.AuditConfig::default()).certified)
+  let bad_atilde = res.atilde.clone()
+  bad_atilde.set(1, 0, bad_atilde.get(1, 0) + 0.04)
+  let tampered : @dmd.DmdResult = { ..res, atilde: bad_atilde, }
+  assert_false(
+    @dmd.audit_dmd(ds, tampered, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "p0_5_tamper_tlsq_atilde_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()))
+  let res = unwrap_ok(
+    @dmd.fit_tlsq_dmd(
+      ds,
+      4,
+      { svd_rank: @dmd.Fixed(4), exact_modes: true, stability_tol: 1.0e-3, },
+      true,
+    ),
+  )
+  let bad_atilde = res.atilde.clone()
+  bad_atilde.set(0, 1, bad_atilde.get(0, 1) + 0.05)
+  let tampered : @dmd.DmdResult = { ..res, atilde: bad_atilde, }
+  assert_false(
+    @dmd.audit_tlsq_dmd(ds, tampered, 4, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "p0_5_tamper_sindyc_coefficient_and_rrmse_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 3,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy_control(ds, scfg))
+  let bad_c = res.coefficients.clone()
+  bad_c.set(1, 1, bad_c.get(1, 1) + 0.25)
+  let tampered_c : @dmd.SindyResult = { ..res, coefficients: bad_c, }
+  assert_false(
+    @dmd.audit_sindy_control(ds, tampered_c, scfg, @dmd.AuditConfig::default()).certified,
+  )
+  let tampered_r : @dmd.SindyResult = {
+    ..res,
+    rollout_rrmse: res.rollout_rrmse + 0.05,
+  }
+  assert_false(
+    @dmd.audit_sindy_control(ds, tampered_r, scfg, @dmd.AuditConfig::default()).certified,
+  )
+}

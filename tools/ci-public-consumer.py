@@ -74,8 +74,11 @@ def main() -> int:
             assert payload["hankel_certified"] is True
             assert payload["dmdc_certified"] is True
             assert payload["sindy_certified"] is True
+            assert payload["tlsq_certified"] is True
+            assert payload["sindyc_certified"] is True
             assert payload["utf16_unit_invariance"] is True
             assert payload["sindy_active_terms"] == 7
+            assert payload["sindyc_active_terms"] == 5
             assert payload["svg_bytes"] > 2000
             assert payload["html_bytes"] > 4000
             results[target] = payload
@@ -94,9 +97,12 @@ def main() -> int:
                 "hankel_certified",
                 "dmdc_certified",
                 "sindy_certified",
+                "tlsq_certified",
+                "sindyc_certified",
                 "utf16_unit_invariance",
                 "dmd_sha256",
                 "sindy_active_terms",
+                "sindyc_active_terms",
             ):
                 assert cur[k] == base[k], (
                     f"Cross-backend mismatch on {k}: js={base[k]} vs {t}={cur[k]}"

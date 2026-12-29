@@ -50,6 +50,9 @@ REQUIRED = (
     "examples/forced_actuator_dmdc.csv",
     "examples/lorenz_sindy.csv",
     "examples/lotka_volterra_sindy.csv",
+    "examples/lynx_hare_1900_1920.csv",
+    "examples/duffing_sindyc.csv",
+    "examples/cylinder_wake_meanfield.csv",
 )
 
 FORBIDDEN_DIRECTORIES = {

@@ -6,7 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
-const CLI_VERSION = "0.1.0";
+const CLI_VERSION = "0.2.0";
 const REPO_ROOT = path.resolve(__dirname, "..");
 
 function loadMoonBitLib() {
@@ -43,11 +43,12 @@ function usageText() {
     "  node tools/dmd.cjs <command> [input.csv | --stdin] [options]",
     "",
     "Commands:",
-    "  dmd          Exact Dynamic Mode Decomposition (Tu et al., 2014)",
+    "  dmd          Exact / Opt / TLSQ Dynamic Mode Decomposition (Tu 2014, Jovanovic 2014, Hemati 2017)",
     "  fbdmd        Forward-Backward DMD (Dawson et al., 2016)",
     "  hankel       Time-Delay Hankel DMD for standing waves & scalar signals",
     "  dmdc         DMD with Control (Proctor, Brunton & Kutz, 2016)",
     "  sindy        Sparse Identification of Nonlinear Dynamics (STLSQ / SR3)",
+    "  sindyc       SINDy with Control for actuated nonlinear ODEs (Brunton et al., 2016)",
     "  forecast     Multi-step future state forecasting from DMD/FB-DMD/Hankel",
     "  audit        Independent post-hoc verification gate (exit 0 pass, 3 fail)",
     "  diff         Compare spectral parity between two datasets (exit 0 pass, 3 drift)",
@@ -59,6 +60,8 @@ function usageText() {
     "  --out <path>             Write output atomically to <path>",
     "  --exclusive              Fail with exit code 2 if --out already exists",
     "  --rank <int|auto|full>   SVD rank (default: full; auto = Gavish-Donoho)",
+    "  --opt                    Use Jovanovic globally optimal DMD mode amplitudes",
+    "  --tlsq <int>             Apply Hemati TLSQ denoising subspace of rank <int>",
     "  --delays <int>           Hankel time-delay embeddings (default: 10)",
     "  --max-rrmse <float>      Audit RRMSE threshold (default: 0.15)",
     "  --mode <name>            Algorithm mode for forecast/audit/diff/render",
@@ -230,6 +233,7 @@ function parseArgs(argv) {
     "stdin",
     "exclusive",
     "projected",
+    "opt",
     "fb",
     "strict-audit",
     "help",
@@ -238,6 +242,7 @@ function parseArgs(argv) {
   const valueFlags = new Set([
     "out",
     "rank",
+    "tlsq",
     "rank-in",
     "rank-out",
     "delays",
@@ -342,10 +347,25 @@ function main() {
     const raw = getSingleInputBytes(rest, opts);
     const rank = parseRankOpt(opts.rank);
     const exactModes = !opts.projected;
+    const useOpt = Boolean(opts.opt);
+    const tlsqRank = opts.tlsq ? parseIntOpt("--tlsq", opts.tlsq, 1) : 0;
     const maxRrmse = opts["max-rrmse"]
       ? parseFloatOpt("--max-rrmse", opts["max-rrmse"], 0)
       : 0.15;
-    rawJson = lib.run_dmd_bytes(raw, rank, exactModes, maxRrmse);
+    if (tlsqRank > 0) {
+      rawJson = lib.run_tlsq_dmd_bytes(
+        raw,
+        rank,
+        tlsqRank,
+        exactModes,
+        useOpt,
+        maxRrmse,
+      );
+    } else if (useOpt) {
+      rawJson = lib.run_dmd_opt_bytes(raw, rank, exactModes, maxRrmse);
+    } else {
+      rawJson = lib.run_dmd_bytes(raw, rank, exactModes, maxRrmse);
+    }
     if (opts["strict-audit"]) {
       modeExitGate = "audit";
     }
@@ -382,7 +402,7 @@ function main() {
     if (opts["strict-audit"]) {
       modeExitGate = "audit";
     }
-  } else if (cmd === "sindy") {
+  } else if (cmd === "sindy" || cmd === "sindyc") {
     const raw = getSingleInputBytes(rest, opts);
     const degree = opts.degree ? parseIntOpt("--degree", opts.degree, 0) : 2;
     const fourier = opts.fourier ? parseIntOpt("--fourier", opts.fourier, 0) : 0;
@@ -408,18 +428,32 @@ function main() {
     const maxRrmse = opts["max-rrmse"]
       ? parseFloatOpt("--max-rrmse", opts["max-rrmse"], 0)
       : 0.15;
-    rawJson = lib.run_sindy_bytes(
-      raw,
-      degree,
-      fourier,
-      diffMode,
-      sgWindow,
-      sgOrder,
-      optimizer,
-      threshold,
-      alphaOrNu,
-      maxRrmse,
-    );
+    rawJson =
+      cmd === "sindyc"
+        ? lib.run_sindyc_bytes(
+            raw,
+            degree,
+            fourier,
+            diffMode,
+            sgWindow,
+            sgOrder,
+            optimizer,
+            threshold,
+            alphaOrNu,
+            maxRrmse,
+          )
+        : lib.run_sindy_bytes(
+            raw,
+            degree,
+            fourier,
+            diffMode,
+            sgWindow,
+            sgOrder,
+            optimizer,
+            threshold,
+            alphaOrNu,
+            maxRrmse,
+          );
     if (opts["strict-audit"]) {
       modeExitGate = "audit";
     }
