@@ -1725,3 +1725,306 @@ test "p0_5_tamper_sindyc_coefficient_and_rrmse_rejected" {
     @dmd.audit_sindy_control(ds, tampered_r, scfg, @dmd.AuditConfig::default()).certified,
   )
 }
+
+///|
+test "svg_sindy_high_degree_preserves_all_active_rows" {
+  // Degree-3 Duffing SINDYc has 20 features; x^3 is at index 10 and must be rendered
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_duffing_sindyc_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 3,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy_control(ds, scfg))
+  let svg = @dmd.render_sindy_svg(ds, res)
+  assert_true(svg.contains("x^3"))
+  assert_true(svg.contains(">u<"))
+  assert_true(svg.contains("dv/dt"))
+}
+
+///|
+test "parser_rejects_duplicate_name_controls_empty_controls_and_post_header_directives" {
+  let dup_name = "# NAME: a\n# NAME: b\nt,x\n0,1\n1,2\n2,3\n"
+  assert_true(@dmd.parse_dmd_csv(dup_name) is Err(_))
+  let dup_ctrl = "# CONTROLS: u\n# CONTROLS: u\nt,x,u\n0,1,0\n1,2,0\n2,3,0\n"
+  assert_true(@dmd.parse_dmd_csv(dup_ctrl) is Err(_))
+  let empty_ctrl = "# CONTROLS:   \nt,x\n0,1\n1,2\n2,3\n"
+  assert_true(@dmd.parse_dmd_csv(empty_ctrl) is Err(_))
+  let late_dir = "t,x\n0,1\n# TIME_UNIT: ms\n1,2\n2,3\n"
+  assert_true(@dmd.parse_dmd_csv(late_dir) is Err(_))
+}
+
+///|
+test "parser_encode_roundtrip_controls_and_non_zero_t0" {
+  let raw = "# NAME: shifted_ctrl\n# TIME_UNIT: h\n# CONTROLS: u0\nt,x0,u0\n2.5,1.0,0.5\n3.0,1.2,0.4\n3.5,1.5,0.3\n4.0,1.7,0.2\n"
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(raw))
+  assert_eq(ds.time_unit, @dmd.Hours)
+  assert_near(ds.dt_seconds, 1800.0, 1.0e-12)
+  assert_near(ds.times_seconds[0], 9000.0, 1.0e-12)
+  let re = unwrap_ok(@dmd.parse_dmd_csv(@dmd.encode_dmd_csv(ds)))
+  assert_eq(re.time_unit, @dmd.Hours)
+  assert_near(re.dt_seconds, ds.dt_seconds, 1.0e-12)
+  assert_near(re.times_seconds[0], ds.times_seconds[0], 1.0e-12)
+  assert_eq(re.control_names.length(), 1)
+}
+
+///|
+test "fb_dmd_opt_combines_debiasing_with_optimal_amplitudes" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_noisy_oscillator_csv()))
+  let cfg : @dmd.DmdConfig = {
+    svd_rank: @dmd.Fixed(4),
+    exact_modes: false,
+    stability_tol: 1.0e-3,
+  }
+  let fb = unwrap_ok(@dmd.fit_fb_dmd(ds, cfg))
+  let fb_opt = unwrap_ok(@dmd.fit_fb_dmd_opt(ds, cfg))
+  assert_true(fb_opt.rrmse < fb.rrmse)
+  assert_true(@dmd.audit_dmd(ds, fb_opt, @dmd.AuditConfig::default()).certified)
+}
+
+///|
+test "forecast_and_predict_at_times_on_hankel_dmd_accurate" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv()))
+  let hk = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds, {
+      delays: 12,
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      use_fb: false,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  // Extrapolate 30 steps past training window (150 -> 180) and compare against exact analytical wave
+  let fc = unwrap_ok(@dmd.forecast_dmd(hk, 180))
+  let w1 = 2.0 * @math.PI * 0.5
+  let w2 = 2.0 * @math.PI * 1.6
+  for k = 150; k < 180; k = k + 1 {
+    let t = k.to_double() * 0.02
+    let y_true = 1.2 * @math.cos(w1 * t) +
+      0.7 * @math.exp(-0.12 * t) * @math.cos(w2 * t + 0.4)
+    assert_near(fc.get(0, k), y_true, 1.0e-8)
+  }
+  // Off-grid continuous prediction at non-integer sample times
+  let ts = [0.015, 0.735, 2.415, 3.255]
+  let pred = unwrap_ok(@dmd.predict_dmd_at_times(hk, ts))
+  for i = 0; i < ts.length(); i = i + 1 {
+    let t = ts[i]
+    let y_true = 1.2 * @math.cos(w1 * t) +
+      0.7 * @math.exp(-0.12 * t) * @math.cos(w2 * t + 0.4)
+    assert_near(pred.get(0, i), y_true, 1.0e-8)
+  }
+}
+
+///|
+test "dmd_pairs_audit_and_p0_5_tamper_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_coupled_oscillator_csv()))
+  let n = ds.states.rows
+  let k_pairs = ds.states.cols - 1
+  let x_mat = @dmd.DenseMatrix::zeros(n, k_pairs)
+  let y_mat = @dmd.DenseMatrix::zeros(n, k_pairs)
+  for j = 0; j < k_pairs; j = j + 1 {
+    let src = j * 5 % k_pairs
+    for s = 0; s < n; s = s + 1 {
+      x_mat.set(s, j, ds.states.get(s, src))
+      y_mat.set(s, j, ds.states.get(s, src + 1))
+    }
+  }
+  let res = unwrap_ok(
+    @dmd.fit_dmd_pairs(x_mat, y_mat, ds.dt_seconds, {
+      svd_rank: @dmd.Fixed(4),
+      exact_modes: true,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  let acfg = @dmd.AuditConfig::default()
+  assert_true(
+    @dmd.audit_dmd_pairs(x_mat, y_mat, ds.dt_seconds, res, acfg).certified,
+  )
+  // Tamper atilde -> rejected
+  let bad_at = res.atilde.clone()
+  bad_at.set(0, 0, bad_at.get(0, 0) + 0.05)
+  assert_false(
+    @dmd.audit_dmd_pairs(
+      x_mat,
+      y_mat,
+      ds.dt_seconds,
+      { ..res, atilde: bad_at, },
+      acfg,
+    ).certified,
+  )
+  // Fake rrmse -> rejected
+  assert_false(
+    @dmd.audit_dmd_pairs(
+      x_mat,
+      y_mat,
+      ds.dt_seconds,
+      { ..res, rrmse: res.rrmse + 0.05, },
+      acfg,
+    ).certified,
+  )
+}
+
+///|
+test "sindy_multi_audit_and_p0_5_tamper_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_lorenz_csv()))
+  let t1 = unwrap_ok(ds.states.slice_cols(0, 110))
+  let t2 = unwrap_ok(ds.states.slice_cols(110, 220))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 2,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.5, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(
+    @dmd.fit_sindy_multi([t1, t2], ds.state_names, ds.dt_seconds, scfg),
+  )
+  assert_eq(res.nonzero_terms, 7)
+  let acfg = @dmd.AuditConfig::default()
+  assert_true(
+    @dmd.audit_sindy_multi([t1, t2], ds.dt_seconds, res, scfg, acfg).certified,
+  )
+  let bad_c = res.coefficients.clone()
+  bad_c.set(1, 0, bad_c.get(1, 0) + 0.3)
+  assert_false(
+    @dmd.audit_sindy_multi(
+      [t1, t2],
+      ds.dt_seconds,
+      { ..res, coefficients: bad_c, },
+      scfg,
+      acfg,
+    ).certified,
+  )
+}
+
+///|
+test "dmdc_known_b_audit_and_tamper_rejected" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_forced_actuator_csv()))
+  let b_known = unwrap_ok(
+    @dmd.DenseMatrix::new(3, 2, [0.15, 0.0, 0.05, 0.12, 0.0, 0.18]),
+  )
+  let res = unwrap_ok(
+    @dmd.fit_dmdc(ds, {
+      rank_input: @dmd.Full,
+      rank_output: @dmd.Full,
+      known_b: Some(b_known),
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_true(res.known_b)
+  assert_true(res.one_step_rrmse < 1.0e-13)
+  assert_true(res.rollout_rrmse < 1.0e-13)
+  let acfg = @dmd.AuditConfig::default()
+  assert_true(@dmd.audit_dmdc(ds, res, acfg).certified)
+  let bad_a = res.a_matrix.clone()
+  bad_a.set(0, 0, bad_a.get(0, 0) + 0.1)
+  assert_false(@dmd.audit_dmdc(ds, { ..res, a_matrix: bad_a, }, acfg).certified)
+}
+
+///|
+test "sindy_sr3_l1_soft_threshold_and_audit" {
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_lotka_volterra_csv()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 2,
+    include_bias: true,
+    fourier_n_freq: 0,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.SR3(0.2, 1.0, true, 120),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy(ds, scfg))
+  assert_eq(res.nonzero_terms, 4)
+  assert_true(
+    @dmd.audit_sindy(ds, res, scfg, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "dmd_gavish_donoho_and_energy_rank_strategies_audit" {
+  // Energy(0.9999) retains all 4 modes on full-rank 4x119 coupled oscillator
+  let ds_osc = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_coupled_oscillator_csv()))
+  let r_en = unwrap_ok(
+    @dmd.fit_dmd(ds_osc, {
+      svd_rank: @dmd.Energy(0.9999),
+      exact_modes: true,
+      stability_tol: 1.0e-3,
+    }),
+  )
+  assert_eq(r_en.rank, 4)
+  assert_true(
+    @dmd.audit_dmd(ds_osc, r_en, @dmd.AuditConfig::default()).certified,
+  )
+  // Gavish-Donoho optimal hard threshold recovers exact rank 4 on 12x139 Hankel matrix
+  let ds_wave = unwrap_ok(@dmd.parse_dmd_csv(@dmd.demo_standing_wave_csv()))
+  let r_gd = unwrap_ok(
+    @dmd.fit_hankel_dmd(ds_wave, @dmd.HankelConfig::default(12)),
+  )
+  assert_eq(r_gd.rank, 4)
+  assert_true(r_gd.rrmse < 1.0e-11)
+  assert_true(
+    @dmd.audit_dmd(ds_wave, r_gd, @dmd.AuditConfig::default()).certified,
+  )
+}
+
+///|
+test "dmd_single_state_and_1x1_schur_edge_case" {
+  let m = 40
+  let dt = 0.05
+  let states = @dmd.DenseMatrix::zeros(1, m)
+  for k = 0; k < m; k = k + 1 {
+    states.set(0, k, 2.5 * @math.exp(-0.5 * k.to_double() * dt))
+  }
+  let res = unwrap_ok(
+    @dmd.fit_dmd_matrix(states, dt, @dmd.DmdConfig::default()),
+  )
+  assert_eq(res.rank, 1)
+  assert_near(res.modes[0].growth_rate, -0.5, 1.0e-12)
+  assert_near(res.modes[0].frequency_hz, 0.0, 1.0e-12)
+  assert_true(res.rrmse < 1.0e-13)
+}
+
+///|
+test "sindy_fourier_pendulum_passes_independent_audit" {
+  let buf = StringBuilder()
+  buf.write_string(
+    "# NAME: pendulum_fourier\n# DT: 0.02\n# TIME_UNIT: s\nt,theta,omega\n",
+  )
+  let dt = 0.02
+  let h = dt / 10.0
+  let mut th = 1.4
+  let mut om = 0.0
+  for k = 0; k < 200; k = k + 1 {
+    buf.write_string((k.to_double() * dt).to_string())
+    buf.write_string(",")
+    buf.write_string(th.to_string())
+    buf.write_string(",")
+    buf.write_string(om.to_string())
+    buf.write_string("\n")
+    for _s = 0; _s < 10; _s = _s + 1 {
+      let k1t = om
+      let k1o = -3.0 * @math.sin(th) - 0.25 * om
+      let k2t = om + 0.5 * h * k1o
+      let k2o = -3.0 * @math.sin(th + 0.5 * h * k1t) - 0.25 * k2t
+      let k3t = om + 0.5 * h * k2o
+      let k3o = -3.0 * @math.sin(th + 0.5 * h * k2t) - 0.25 * k3t
+      let k4t = om + h * k3o
+      let k4o = -3.0 * @math.sin(th + h * k3t) - 0.25 * k4t
+      th = th + h / 6.0 * (k1t + 2.0 * k2t + 2.0 * k3t + k4t)
+      om = om + h / 6.0 * (k1o + 2.0 * k2o + 2.0 * k3o + k4o)
+    }
+  }
+  let ds = unwrap_ok(@dmd.parse_dmd_csv(buf.to_string()))
+  let scfg : @dmd.SindyConfig = {
+    poly_degree: 1,
+    include_bias: false,
+    fourier_n_freq: 1,
+    diff_method: @dmd.Central4,
+    optimizer: @dmd.STLSQ(0.15, 1.0e-5, 25),
+  }
+  let res = unwrap_ok(@dmd.fit_sindy(ds, scfg))
+  assert_eq(res.nonzero_terms, 3)
+  assert_true(
+    @dmd.audit_sindy(ds, res, scfg, @dmd.AuditConfig::default()).certified,
+  )
+}

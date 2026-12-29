@@ -376,10 +376,12 @@ pub fn parse_dmd_csv(raw_text : String) -> Result[SnapshotDataset, DmdError] {
   }
   let lines = split_char(clean_buf.to_string(), '\n')
   let mut name = "untitled"
+  let mut name_seen = false
   let mut dt_header : Double? = None
   let mut time_unit = Seconds
   let mut time_unit_seen = false
   let mut declared_controls : Array[String] = []
+  let mut controls_seen = false
   let mut header_cols : Array[String]? = None
   let mut has_time_col = false
   let rows_data : Array[Array[Double]] = []
@@ -416,12 +418,26 @@ pub fn parse_dmd_csv(raw_text : String) -> Result[SnapshotDataset, DmdError] {
             None => ""
           }
           if is_directive_key(key_raw) {
+            if header_cols is Some(_) {
+              return Err(
+                ParseError(
+                  line_no,
+                  "metadata directive '# " +
+                  key_raw +
+                  ":' is not allowed after CSV header/data rows",
+                ),
+              )
+            }
             let key_up = to_ascii_upper(key_raw)
             if key_up == "NAME" {
+              if name_seen {
+                return Err(ParseError(line_no, "duplicate # NAME directive"))
+              }
               if val_raw.is_empty() {
                 return Err(ParseError(line_no, "empty # NAME directive"))
               }
               name = val_raw
+              name_seen = true
             } else if key_up == "DT" {
               match dt_header {
                 Some(_) =>
@@ -450,6 +466,11 @@ pub fn parse_dmd_csv(raw_text : String) -> Result[SnapshotDataset, DmdError] {
               }
               time_unit_seen = true
             } else if key_up == "CONTROLS" {
+              if controls_seen {
+                return Err(
+                  ParseError(line_no, "duplicate # CONTROLS directive"),
+                )
+              }
               let parts = split_char(val_raw, ',')
               let parsed_ctrl : Array[String] = []
               for k = 0; k < parts.length(); k = k + 1 {
@@ -458,7 +479,11 @@ pub fn parse_dmd_csv(raw_text : String) -> Result[SnapshotDataset, DmdError] {
                   parsed_ctrl.push(cname)
                 }
               }
+              if parsed_ctrl.length() == 0 {
+                return Err(ParseError(line_no, "empty # CONTROLS directive"))
+              }
               declared_controls = parsed_ctrl
+              controls_seen = true
             } else if key_up == "DESCRIPTION" {
               // Informational description metadata
               let _desc = val_raw

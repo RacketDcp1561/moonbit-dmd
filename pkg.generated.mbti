@@ -14,11 +14,15 @@ pub const SCHEMA_VERSION : String = "1.0.0"
 
 pub fn audit_dmd(SnapshotDataset, DmdResult, AuditConfig) -> AuditCertificate
 
+pub fn audit_dmd_pairs(DenseMatrix, DenseMatrix, Double, DmdResult, AuditConfig) -> AuditCertificate
+
 pub fn audit_dmdc(SnapshotDataset, DmdcResult, AuditConfig) -> AuditCertificate
 
 pub fn audit_sindy(SnapshotDataset, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
 
 pub fn audit_sindy_control(SnapshotDataset, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
+
+pub fn audit_sindy_multi(Array[DenseMatrix], Double, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
 
 pub fn audit_tlsq_dmd(SnapshotDataset, DmdResult, Int32, AuditConfig) -> AuditCertificate
 
@@ -97,6 +101,8 @@ pub fn fit_dmdc_matrix(DenseMatrix, DenseMatrix, Double, DmdcConfig) -> Result[D
 pub fn fit_fb_dmd(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
 
 pub fn fit_fb_dmd_matrix(DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_fb_dmd_opt(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
 
 pub fn fit_hankel_dmd(SnapshotDataset, HankelConfig) -> Result[DmdResult, DmdError]
 

@@ -422,6 +422,55 @@ def main() -> int:
     assert cw_err < 1e-11 and mbt_cw["nonzero_terms"] == 9 and mbt_cw["audit"]["certified"] is True
     print(f"  PASS Cylinder Wake vs NumPy   | max_Xi_err={cw_err:.2e} | active_terms=9")
 
+    # 8b. SINDy SR3 Lorenz vs Independent NumPy SR3 (L0 + debiasing)
+    H_sr3 = Theta_l.T @ Theta_l + np.eye(Theta_l.shape[1]) / 1.0
+    H_inv = np.linalg.inv(H_sr3)
+    rhs_base = Theta_l.T @ Xdot_l.T
+    Xi_sr3_ref = np.zeros((Theta_l.shape[1], X_l.shape[0]))
+    for j in range(X_l.shape[0]):
+        y = Xdot_l.T[:, j]
+        U_s, S_s, Vt_s = np.linalg.svd(Theta_l, full_matrices=False)
+        w = Vt_s.T @ ((S_s / (S_s**2 + 1e-5)) * (U_s.T @ y))
+        for _ in range(60):
+            xi_c = H_inv @ (rhs_base[:, j] + w)
+            w_next = np.where(np.abs(xi_c) >= 0.5, xi_c, 0.0)
+            if np.linalg.norm(w_next - w) <= 1e-10 * (1.0 + np.linalg.norm(w_next)):
+                w = w_next
+                break
+            w = w_next
+        mask = np.abs(w) > 0.0
+        sub = Theta_l[:, mask]
+        Us, Ss, Vts = np.linalg.svd(sub, full_matrices=False)
+        c_sub = Vts.T @ ((Ss / (Ss**2 + 1e-10)) * (Us.T @ y))
+        Xi_sr3_ref[mask, j] = np.where(np.abs(c_sub) >= 0.25, c_sub, 0.0)
+    mbt_sr3 = run_cli_json([
+        "sindy", str(EX / "lorenz_sindy.csv"),
+        "--degree", "2", "--optimizer", "sr3", "--threshold", "0.5", "--nu", "1.0",
+    ])
+    sr3_err = float(np.max(np.abs(np.array(mbt_sr3["coefficients"]) - Xi_sr3_ref)))
+    assert sr3_err < 1e-11 and mbt_sr3["nonzero_terms"] == 7 and mbt_sr3["audit"]["certified"] is True
+    print(f"  PASS SINDy SR3 vs NumPy       | max_Xi_err={sr3_err:.2e} | active_terms=7")
+
+    # 8c. Forecast extrapolation accuracy on coupled oscillator (steps 120..179 vs analytical truth)
+    fc_json = run_cli_json(["forecast", str(EX / "coupled_oscillator_s.csv"), "--rank", "4", "--steps", "180"])
+    fc_arr = np.array(fc_json["forecast"], dtype=np.float64)
+    w1, g1, w2, g2 = 2.0 * math.pi * 0.8, -0.15, 2.0 * math.pi * 2.1, -0.30
+    max_fc_err = 0.0
+    for k in range(120, 180):
+        t = k * 0.02
+        e1, e2 = math.exp(g1 * t), math.exp(g2 * t)
+        c1, s1 = e1 * math.cos(w1 * t), e1 * math.sin(w1 * t)
+        c2, s2 = e2 * math.cos(w2 * t), e2 * math.sin(w2 * t)
+        truth = np.array([
+            1.4 * c1 + 0.6 * c2,
+            0.8 * c1 + 1.1 * s1 - 0.5 * c2 + 0.4 * s2,
+            -0.7 * c1 + 0.9 * s1 + 0.9 * c2 + 0.3 * s2,
+            0.5 * s1 - 1.0 * s2 + 0.3 * c2,
+        ])
+        max_fc_err = max(max_fc_err, float(np.max(np.abs(fc_arr[:, k] - truth))))
+    assert max_fc_err < 1e-11, f"forecast extrapolation drift: {max_fc_err}"
+    print(f"  PASS Forecast Extrapolation   | steps=120..179 max_abs_err={max_fc_err:.2e}")
+
     # 9. 3-backend drift (js vs wasm-gc vs native)
     verify_three_backends()
     print("PASS All independent NumPy/SciPy oracle and 3-backend parity checks succeeded!")

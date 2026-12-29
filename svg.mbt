@@ -365,10 +365,45 @@ pub fn render_sindy_svg(
   )
   let l = result.feature_names.length()
   let n = result.equations.length()
-  let max_rows = if l > 12 { 12 } else { l }
+  // Prioritize every active non-zero feature row first so high-degree terms are never clipped
+  let row_indices : Array[Int32] = []
+  let selected = Array::make(l, false)
+  for i = 0; i < l; i = i + 1 {
+    let mut active = false
+    for j = 0; j < n; j = j + 1 {
+      if result.coefficients.get(i, j).abs() >= 1.0e-12 {
+        active = true
+      }
+    }
+    if active {
+      row_indices.push(i)
+      selected[i] = true
+    }
+  }
+  for i = 0; i < l; i = i + 1 {
+    if row_indices.length() >= 12 {
+      break
+    }
+    if !selected[i] {
+      row_indices.push(i)
+      selected[i] = true
+    }
+  }
+  // Keep original feature ordering for readability
+  for a = 1; a < row_indices.length(); a = a + 1 {
+    let key = row_indices[a]
+    let mut b = a - 1
+    while b >= 0 && row_indices[b] > key {
+      row_indices[b + 1] = row_indices[b]
+      b = b - 1
+    }
+    row_indices[b + 1] = key
+  }
+  let max_rows = row_indices.length()
   let max_cols = if n > 5 { 5 } else { n }
   let mut max_c = 1.0e-9
-  for i = 0; i < max_rows; i = i + 1 {
+  for r_idx = 0; r_idx < max_rows; r_idx = r_idx + 1 {
+    let i = row_indices[r_idx]
     for j = 0; j < max_cols; j = j + 1 {
       let a = result.coefficients.get(i, j).abs()
       if a > max_c {
@@ -388,8 +423,9 @@ pub fn render_sindy_svg(
       "/dt</text>\n",
     )
   }
-  for i = 0; i < max_rows; i = i + 1 {
-    let cy = 132.0 + i.to_double() * cell_h
+  for r_idx = 0; r_idx < max_rows; r_idx = r_idx + 1 {
+    let i = row_indices[r_idx]
+    let cy = 132.0 + r_idx.to_double() * cell_h
     buf.write_string(
       "<text x=\"130\" y=\"" +
       fmt_fixed(cy + cell_h * 0.65, 1) +

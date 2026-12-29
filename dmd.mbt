@@ -897,6 +897,58 @@ pub fn fit_fb_dmd(
 }
 
 ///|
+/// Fit Forward-Backward DMD with Jovanovic et al. (2014) globally optimal mode amplitudes,
+/// combining Dawson et al. (2016) shared-POD eigenvalue de-biasing with all-snapshot
+/// least-squares amplitude optimization.
+pub fn fit_fb_dmd_opt(
+  dataset : SnapshotDataset,
+  config : DmdConfig,
+) -> Result[DmdResult, DmdError] {
+  let base = match
+    fit_fb_dmd_matrix(dataset.states, dataset.dt_seconds, config) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let r = base.modes.length()
+  let n = base.n_states
+  let m = base.n_snapshots
+  let eigvals = Array::make(r, Complex::zero())
+  let phi = ComplexMatrix::zeros(n, r)
+  for k = 0; k < r; k = k + 1 {
+    eigvals[k] = base.modes[k].eigenvalue
+    for i = 0; i < n; i = i + 1 {
+      phi.set(i, k, base.modes[k].mode_vector[i])
+    }
+  }
+  let amplitudes = match
+    compute_optimal_dmd_amplitudes(dataset.states, eigvals, phi) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let modes = match
+    build_sorted_modes(
+      eigvals,
+      phi,
+      amplitudes,
+      dataset.dt_seconds,
+      config.stability_tol,
+    ) {
+    Ok(ms) => ms
+    Err(e) => return Err(e)
+  }
+  let reconstructed = match synthesize_dmd_trajectory(modes, n, m) {
+    Ok(rec) => rec
+    Err(e) => return Err(e)
+  }
+  let (rrmse, max_abs_error) = match
+    relative_frobenius_error(dataset.states, reconstructed) {
+    Ok(pair) => pair
+    Err(e) => return Err(e)
+  }
+  Ok({ ..base, variant: "fb_dmd", modes, reconstructed, rrmse, max_abs_error, })
+}
+
+///|
 /// Forecast physical states for `n_steps` discrete time steps (t_0 .. t_{n_steps-1})
 /// from any Exact DMD, FB-DMD, or Hankel-DMD model.
 pub fn forecast_dmd(

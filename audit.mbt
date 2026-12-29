@@ -1118,3 +1118,452 @@ pub fn audit_sindy_control(
     }
   }
 }
+
+///|
+/// Independently audit a non-sequential paired-snapshot Exact DMD result (`fit_dmd_pairs`)
+/// directly against raw `(x_snapshots, y_snapshots)` without trusting cached errors or modes.
+pub fn audit_dmd_pairs(
+  x_snapshots : DenseMatrix,
+  y_snapshots : DenseMatrix,
+  dt_seconds : Double,
+  result : DmdResult,
+  config : AuditConfig,
+) -> AuditCertificate {
+  let checks : Array[AuditCheck] = []
+  let mut all_ok = true
+  let n = x_snapshots.rows
+  let k_pairs = x_snapshots.cols
+  let r = result.rank
+  let dims_ok = r > 0 &&
+    n > 0 &&
+    k_pairs >= 2 &&
+    y_snapshots.rows == n &&
+    y_snapshots.cols == k_pairs &&
+    result.n_states == n &&
+    result.modes.length() == r &&
+    result.atilde.rows == r &&
+    result.atilde.cols == r &&
+    result.atilde.is_finite() &&
+    (result.dt_seconds - dt_seconds).abs() <= 1.0e-12 * dt_seconds
+  if !dims_ok {
+    all_ok = false
+  }
+  checks.push({
+    name: "dimensions_and_finiteness",
+    passed: dims_ok,
+    measured: r.to_double(),
+    threshold: 1.0,
+    detail: if dims_ok {
+      "paired DMD dimensions, dt_seconds, and entries are valid"
+    } else {
+      "paired DMD dimension or dt_seconds mismatch"
+    },
+  })
+  let mut max_eig_res = 1.0e9
+  let mut eig_ok = false
+  let mut pair_rr = 1.0e9
+  let mut pair_ok = false
+  if dims_ok {
+    match svd_economy(x_snapshots) {
+      Ok(svd) =>
+        if r <= svd.s.length() && svd.s[r - 1] > 1.0e-14 * svd.s[0] {
+          match (svd.u.slice_cols(0, r), svd.v.slice_cols(0, r)) {
+            (Ok(u_r), Ok(v_r)) =>
+              match y_snapshots.matmul(v_r) {
+                Ok(y_vr) => {
+                  let m_mat = DenseMatrix::zeros(n, r)
+                  for j = 0; j < r; j = j + 1 {
+                    let inv_s = 1.0 / svd.s[j]
+                    for i = 0; i < n; i = i + 1 {
+                      m_mat.set(i, j, y_vr.get(i, j) * inv_s)
+                    }
+                  }
+                  let ut = u_r.transpose()
+                  match
+                    (
+                      ut.matmul(m_mat),
+                      m_mat.matmul(ut),
+                      u_r.matmul(result.atilde),
+                    ) {
+                    (Ok(atilde_ref), Ok(a_exact), Ok(u_at)) =>
+                      match (u_at.matmul(ut), ut.matmul(x_snapshots)) {
+                        (Ok(a_proj), Ok(ut_x)) => {
+                          let at_drift = match
+                            relative_frobenius_error(atilde_ref, result.atilde) {
+                            Ok((ad, _)) => ad
+                            Err(_e) => 1.0e9
+                          }
+                          let mut worst = 0.0
+                          for k = 0; k < r; k = k + 1 {
+                            let mode = result.modes[k]
+                            let re = real_op_eigen_residual(
+                              a_exact,
+                              mode.eigenvalue,
+                              mode.mode_vector,
+                            )
+                            let rp = real_op_eigen_residual(
+                              a_proj,
+                              mode.eigenvalue,
+                              mode.mode_vector,
+                            )
+                            let rk = if re < rp { re } else { rp }
+                            if rk > worst {
+                              worst = rk
+                            }
+                          }
+                          max_eig_res = worst
+                          eig_ok = max_eig_res <= config.max_eigen_residual &&
+                            at_drift <= config.max_eigen_residual
+                          match m_mat.matmul(ut_x) {
+                            Ok(y_pred) =>
+                              match
+                                relative_frobenius_error(y_snapshots, y_pred) {
+                                Ok((rr, _)) => {
+                                  pair_rr = rr
+                                  let drift = (rr - result.rrmse).abs()
+                                  pair_ok = rr <= config.max_rrmse &&
+                                    drift <= config.consistency_tol
+                                }
+                                Err(_e) => pair_ok = false
+                              }
+                            Err(_e) => pair_ok = false
+                          }
+                        }
+                        _ => {
+                          eig_ok = false
+                          pair_ok = false
+                        }
+                      }
+                    _ => {
+                      eig_ok = false
+                      pair_ok = false
+                    }
+                  }
+                }
+                Err(_e) => {
+                  eig_ok = false
+                  pair_ok = false
+                }
+              }
+            _ => {
+              eig_ok = false
+              pair_ok = false
+            }
+          }
+        }
+      Err(_e) => {
+        eig_ok = false
+        pair_ok = false
+      }
+    }
+  }
+  if !eig_ok || !pair_ok {
+    all_ok = false
+  }
+  checks.push({
+    name: "paired_koopman_eigenpair_residual",
+    passed: eig_ok,
+    measured: max_eig_res,
+    threshold: config.max_eigen_residual,
+    detail: if eig_ok {
+      "paired snapshot Koopman operator and reduced Atilde verified"
+    } else {
+      "paired DMD eigenpair residual or Atilde drift exceeded threshold"
+    },
+  })
+  checks.push({
+    name: "paired_one_step_rrmse",
+    passed: pair_ok,
+    measured: pair_rr,
+    threshold: config.max_rrmse,
+    detail: if pair_ok {
+      "independent one-step pair prediction ||Y - A_r X|| matches reported RRMSE"
+    } else {
+      "paired one-step RRMSE failed threshold or disagreed with reported value"
+    },
+  })
+  let fp_buf = StringBuilder()
+  fp_buf.write_string("paired_dmd|")
+  fp_buf.write_string(r.to_string())
+  fp_buf.write_string("|")
+  fp_buf.write_string(canonical_float(pair_rr))
+  for k = 0; k < result.modes.length(); k = k + 1 {
+    let m = result.modes[k]
+    fp_buf.write_string("|")
+    fp_buf.write_string(canonical_float(m.frequency_hz))
+    fp_buf.write_string(",")
+    fp_buf.write_string(canonical_float(m.growth_rate))
+  }
+  let fp = sha256_hex(fp_buf.to_string())
+  {
+    certified: all_ok,
+    algorithm: "paired_dmd",
+    checks,
+    max_eigen_residual: max_eig_res,
+    reconstruction_rrmse: pair_rr,
+    summary: if all_ok {
+      "CERTIFIED: paired_dmd rank=" +
+      r.to_string() +
+      " pair_rrmse=" +
+      canonical_float(pair_rr)
+    } else {
+      "REJECTED: paired_dmd failed independent audit"
+    },
+    sha256_fingerprint: fp,
+  }
+}
+
+///|
+/// Independently audit a multi-trajectory SINDy result (`fit_sindy_multi`) directly
+/// against the raw trajectory ensemble without trusting cached derivatives or rollout errors.
+pub fn audit_sindy_multi(
+  trajectories : Array[DenseMatrix],
+  dt_seconds : Double,
+  result : SindyResult,
+  sindy_config : SindyConfig,
+  audit_config : AuditConfig,
+) -> AuditCertificate {
+  let checks : Array[AuditCheck] = []
+  let mut all_ok = true
+  if trajectories.length() == 0 {
+    checks.push({
+      name: "trajectories_present",
+      passed: false,
+      measured: 0.0,
+      threshold: 1.0,
+      detail: "empty trajectory array for multi-trajectory SINDy audit",
+    })
+    return {
+      certified: false,
+      algorithm: "sindy_multi",
+      checks,
+      max_eigen_residual: 1.0e9,
+      reconstruction_rrmse: 1.0e9,
+      summary: "REJECTED: empty trajectories",
+      sha256_fingerprint: sha256_hex("sindy_multi|empty"),
+    }
+  }
+  let n = trajectories[0].rows
+  match
+    build_feature_specs(
+      n,
+      sindy_config.poly_degree,
+      sindy_config.include_bias,
+      sindy_config.fourier_n_freq,
+    ) {
+    Ok(specs) => {
+      let l = specs.length()
+      let dims_ok = result.coefficients.rows == l &&
+        result.coefficients.cols == n &&
+        result.coefficients.is_finite() &&
+        result.equations.length() == n
+      if !dims_ok {
+        all_ok = false
+      }
+      checks.push({
+        name: "library_and_dimensions",
+        passed: dims_ok,
+        measured: l.to_double(),
+        threshold: 1.0,
+        detail: if dims_ok {
+          "multi-trajectory coefficient matrix matches feature library"
+        } else {
+          "multi-trajectory coefficient matrix dimensions or finiteness mismatch"
+        },
+      })
+      let mut nz_count = 0
+      let mut eq_match = dims_ok
+      if dims_ok {
+        for j = 0; j < n; j = j + 1 {
+          let eq = result.equations[j]
+          if eq.all_coefficients.length() != l {
+            eq_match = false
+          } else {
+            for i = 0; i < l; i = i + 1 {
+              let c = result.coefficients.get(i, j)
+              if (c - eq.all_coefficients[i]).abs() >
+                audit_config.consistency_tol {
+                eq_match = false
+              }
+              if c.abs() > 1.0e-12 {
+                nz_count = nz_count + 1
+              }
+            }
+          }
+        }
+        if nz_count != result.nonzero_terms || nz_count == 0 {
+          eq_match = false
+        }
+      }
+      if !eq_match {
+        all_ok = false
+      }
+      checks.push({
+        name: "sparsity_and_equation_parity",
+        passed: eq_match,
+        measured: nz_count.to_double(),
+        threshold: 1.0,
+        detail: if eq_match {
+          "multi-trajectory active terms and symbolic equations match coefficients"
+        } else {
+          "equation terms or sparsity count mismatch"
+        },
+      })
+      let mut deriv_rr = 1.0e9
+      let mut deriv_ok = false
+      let mut roll_rr = 1.0e9
+      let mut roll_ok = false
+      if dims_ok {
+        let mut stack_ok = true
+        let xdots : Array[DenseMatrix] = []
+        let thetas : Array[DenseMatrix] = []
+        let mut total_m = 0
+        for k = 0; k < trajectories.length(); k = k + 1 {
+          let tr = trajectories[k]
+          if tr.rows != n || tr.cols < 3 {
+            stack_ok = false
+            break
+          }
+          match
+            differentiate_trajectory(tr, dt_seconds, sindy_config.diff_method) {
+            Ok(xd) => {
+              xdots.push(xd)
+              thetas.push(build_feature_library(tr, specs))
+              total_m = total_m + tr.cols
+            }
+            Err(_e) => {
+              stack_ok = false
+              break
+            }
+          }
+        }
+        if stack_ok && total_m > 0 {
+          let theta_all = DenseMatrix::zeros(total_m, l)
+          let xdot_all = DenseMatrix::zeros(n, total_m)
+          let mut off = 0
+          for k = 0; k < xdots.length(); k = k + 1 {
+            let th = thetas[k]
+            let xd = xdots[k]
+            let mk = xd.cols
+            for t = 0; t < mk; t = t + 1 {
+              for j = 0; j < l; j = j + 1 {
+                theta_all.set(off + t, j, th.get(t, j))
+              }
+              for s = 0; s < n; s = s + 1 {
+                xdot_all.set(s, off + t, xd.get(s, t))
+              }
+            }
+            off = off + mk
+          }
+          match theta_all.matmul(result.coefficients) {
+            Ok(pred_t) =>
+              match relative_frobenius_error(xdot_all, pred_t.transpose()) {
+                Ok((rr, _)) => {
+                  deriv_rr = rr
+                  let drift = (rr - result.derivative_rrmse).abs()
+                  deriv_ok = rr <= audit_config.max_rrmse &&
+                    drift <= audit_config.consistency_tol
+                }
+                Err(_e) => deriv_ok = false
+              }
+            Err(_e) => deriv_ok = false
+          }
+          let primary = trajectories[0]
+          match
+            simulate_sindy_ode(
+              specs,
+              result.coefficients,
+              primary.col(0),
+              dt_seconds,
+              primary.cols,
+            ) {
+            Ok(traj) =>
+              match relative_frobenius_error(primary, traj) {
+                Ok((rr, _)) => {
+                  roll_rr = rr
+                  let drift = (rr - result.rollout_rrmse).abs()
+                  roll_ok = rr <= audit_config.max_rollout_rrmse &&
+                    drift <= audit_config.consistency_tol
+                }
+                Err(_e) => roll_ok = false
+              }
+            Err(_e) => roll_ok = false
+          }
+        }
+      }
+      if !deriv_ok || !roll_ok {
+        all_ok = false
+      }
+      checks.push({
+        name: "independent_multi_derivative_rrmse",
+        passed: deriv_ok,
+        measured: deriv_rr,
+        threshold: audit_config.max_rrmse,
+        detail: if deriv_ok {
+          "independent stacked multi-trajectory derivative residual verified"
+        } else {
+          "multi-trajectory derivative residual failed threshold or disagreed"
+        },
+      })
+      checks.push({
+        name: "independent_primary_rk4_rollout",
+        passed: roll_ok,
+        measured: roll_rr,
+        threshold: audit_config.max_rollout_rrmse,
+        detail: if roll_ok {
+          "independent primary trajectory RK4 rollout verified"
+        } else {
+          "primary trajectory RK4 rollout failed threshold or disagreed"
+        },
+      })
+      let fp_buf = StringBuilder()
+      fp_buf.write_string("sindy_multi|")
+      fp_buf.write_string(result.optimizer)
+      fp_buf.write_string("|")
+      fp_buf.write_string(nz_count.to_string())
+      fp_buf.write_string("|")
+      fp_buf.write_string(canonical_float(deriv_rr))
+      for i = 0; i < result.coefficients.data.length(); i = i + 1 {
+        fp_buf.write_string("|")
+        fp_buf.write_string(canonical_float(result.coefficients.data[i]))
+      }
+      let fp = sha256_hex(fp_buf.to_string())
+      {
+        certified: all_ok,
+        algorithm: "sindy_multi_" + result.optimizer,
+        checks,
+        max_eigen_residual: deriv_rr,
+        reconstruction_rrmse: roll_rr,
+        summary: if all_ok {
+          "CERTIFIED: sindy_multi(" +
+          result.optimizer +
+          ") active_terms=" +
+          nz_count.to_string() +
+          " deriv_rrmse=" +
+          canonical_float(deriv_rr)
+        } else {
+          "REJECTED: sindy_multi failed independent audit"
+        },
+        sha256_fingerprint: fp,
+      }
+    }
+    Err(_e) => {
+      checks.push({
+        name: "sindy_multi_setup",
+        passed: false,
+        measured: 1.0e9,
+        threshold: 0.0,
+        detail: "failed to rebuild multi-trajectory SINDy feature library",
+      })
+      {
+        certified: false,
+        algorithm: "sindy_multi",
+        checks,
+        max_eigen_residual: 1.0e9,
+        reconstruction_rrmse: 1.0e9,
+        summary: "REJECTED: sindy_multi setup failed",
+        sha256_fingerprint: sha256_hex("sindy_multi|setup_failed"),
+      }
+    }
+  }
+}

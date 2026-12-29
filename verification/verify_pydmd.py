@@ -207,6 +207,33 @@ def main() -> int:
     assert err_cw < 1e-2, f"PySINDy Cylinder Wake drift: {err_cw}"
     print(f"  PASS Upstream PySINDy Wake   | max_coef_err={err_cw:.2e}")
 
+    # 10. SINDy Savitzky-Golay vs PySINDy SmoothedFiniteDifference (Lotka-Volterra)
+    dt_lv, X_lv, _ = load_csv(EX / "lotka_volterra_sindy.csv")
+    lv_model = ps.SINDy(
+        optimizer=ps.STLSQ(threshold=0.2, alpha=1e-5),
+        feature_library=ps.PolynomialLibrary(degree=2, include_bias=True),
+        differentiation_method=ps.SmoothedFiniteDifference(
+            smoother_kws={"window_length": 9, "polyorder": 3}
+        ),
+    )
+    lv_model.fit(X_lv.T, t=dt_lv)
+    mbt_lv = run_cli_json([
+        "sindy", str(EX / "lotka_volterra_sindy.csv"),
+        "--degree", "2", "--diff", "savgol", "--sg-window", "9", "--sg-order", "3", "--threshold", "0.2",
+    ])
+    err_lv = float(np.max(np.abs(np.array(mbt_lv["coefficients"]) - lv_model.coefficients().T)))
+    assert err_lv < 5e-2 and mbt_lv["nonzero_terms"] == 4, f"PySINDy SavGol LV drift: {err_lv}"
+    print(f"  PASS Upstream PySINDy SavGol | max_coef_err={err_lv:.2e}")
+
+    # 11. SINDy SR3 vs PySINDy Lorenz ground-truth support & coefficients
+    mbt_sr3 = run_cli_json([
+        "sindy", str(EX / "lorenz_sindy.csv"),
+        "--degree", "2", "--optimizer", "sr3", "--threshold", "0.5", "--nu", "1.0",
+    ])
+    err_sr3 = float(np.max(np.abs(np.array(mbt_sr3["coefficients"]) - coef_up)))
+    assert err_sr3 < 1e-2 and mbt_sr3["nonzero_terms"] == 7, f"PySINDy SR3 Lorenz drift: {err_sr3}"
+    print(f"  PASS Upstream PySINDy SR3    | max_coef_err={err_sr3:.2e}")
+
     print("PASS All upstream PyDMD and PySINDy differential checks succeeded!")
     return 0
 
