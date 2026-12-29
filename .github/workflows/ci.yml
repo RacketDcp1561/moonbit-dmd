@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: MoonBit 3-Backend, Packaging, CLI & Oracle CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python scientific oracle dependencies
+        run: python3 -m pip install --upgrade pip numpy scipy
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@v1
+
+      - name: 1. Check moonc >= 1.0.0-rc1 floor
+        run: python3 tools/check-moonc-version.py
+
+      - name: 2. Check formatting
+        run: moon fmt --check
+
+      - name: 3. Check frozen .mbti public interface
+        run: |
+          moon info --target wasm-gc
+          git diff --exit-code -- '*.mbti'
+
+      - name: 4. Type-check all targets with --deny-warn
+        run: moon check --target all --deny-warn
+
+      - name: 5. Run full test suite & README doc-tests across 3 backends
+        run: |
+          moon test --target js --deny-warn
+          moon test --target wasm-gc --deny-warn
+          moon test --target native --deny-warn
+
+      - name: 6. Build release artifacts across 3 backends
+        run: |
+          moon build --target js --release --deny-warn
+          moon build --target wasm-gc --release --deny-warn
+          moon build --target native --release --deny-warn
+
+      - name: 7. Package Mooncakes archive & run 10-mutant integrity gate
+        run: |
+          moon package --list
+          python3 tools/ci-package.py
+
+      - name: 8. Run 35 CLI subprocess contract tests
+        run: python3 tools/ci-consumers.py
+
+      - name: 9. Run standalone public_consumer across 3 backends
+        run: python3 tools/ci-public-consumer.py
+
+      - name: 10. Verify runnable cmd artifacts & performance benchmark
+        run: |
+          moon run cmd/main --target js
+          moon run cmd/audit_suite --target wasm-gc
+          moon run cmd/render_svg --target native | head -n 2
+          moon run cmd/render_html --target js | head -n 2
+          python3 tools/bench_perf.py
+
+      - name: 11. Run independent NumPy/SciPy oracle & verify clean tree
+        run: |
+          python3 verification/verify_oracle.py
+          python3 -m py_compile verification/verify_pydmd.py
+          git diff --exit-code
+
+  upstream-differential:
+    name: Upstream PyDMD & PySINDy Differential Oracle
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: moonbit-community/setup-moonbit@v1
+      - name: Install PyDMD & PySINDy (offline verification only)
+        run: python3 -m pip install --upgrade pip numpy scipy pydmd pysindy
+      - name: Build JS foreign library and run upstream differential oracle
+        run: |
+          moon build --target js --release --deny-warn
+          python3 verification/verify_pydmd.py
