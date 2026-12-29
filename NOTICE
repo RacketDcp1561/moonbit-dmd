@@ -1,0 +1,54 @@
+moonbit-dmd (moonport/dmd)
+Copyright 2026 moonport Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+--------------------------------------------------------------------------------
+Upstream Algorithmic & Conceptual Attributions (Clean-Room Port)
+--------------------------------------------------------------------------------
+
+This library is an independent, clean-room pure-MoonBit re-implementation
+inspired by the API design and published mathematical algorithms of the
+following permissively licensed open-source projects. No third-party source
+code was copied into this repository.
+
+1. PyDMD (Python Dynamic Mode Decomposition)
+   Repository: https://github.com/PyDMD/PyDMD
+   License: MIT License
+   Copyright (c) 2017-2026 SISSA mathLab and PyDMD Developers
+   References:
+   - Demo, N., Tezzele, M., & Rozza, G. (2018). PyDMD: Python Dynamic Mode
+     Decomposition. Journal of Open Source Software, 3(22), 530.
+   - Ichinaga, S. M., Andreuzzi, F., Demo, N., Tezzele, M., Lapo, K.,
+     Rozza, G., Brunton, S. L., & Kutz, J. N. (2024). PyDMD: A Python package
+     for robust dynamic mode decomposition. arXiv:2402.07463.
+   - Tu, J. H., Rowley, C. W., Luchtenburg, D. M., Brunton, S. L., &
+     Kutz, J. N. (2014). On dynamic mode decomposition: Theory and
+     applications. Journal of Computational Dynamics, 1(2), 391-421.
+   - Dawson, S. T. M., Hemati, M. S., Williams, M. O., & Rowley, C. W. (2016).
+     Characterizing and correcting for the effect of sensor noise in the
+     dynamic mode decomposition. Experiments in Fluids, 57(3), 42.
+   - Proctor, J. L., Brunton, S. L., & Kutz, J. N. (2016). Dynamic mode
+     decomposition with control. SIAM Journal on Applied Dynamical Systems,
+     15(1), 142-161.
+   - Gavish, M., & Donoho, D. L. (2014). The optimal hard threshold for
+     singular values is 4/sqrt(3). IEEE Trans. Info. Theory, 60(8), 5040-5053.
+
+2. PySINDy (Sparse Identification of Nonlinear Dynamics in Python)
+   Repository: https://github.com/dynamicslab/pysindy
+   License: MIT License
+   Copyright (c) 2019-2026 Brian de Silva, Kathleen Champion, Markus Quade,
+   Alan Kaptanoglu, and PySINDy Contributors (University of Washington
+   Dynamics Lab)
+   References:
+   - Brunton, S. L., Proctor, J. L., & Kutz, J. N. (2016). Discovering
+     governing equations from data by sparse identification of nonlinear
+     dynamical systems. PNAS, 113(15), 3932-3937.
+   - Zheng, P., Askham, T., Brunton, S. L., Kutz, J. N., & Aravkin, A. Y.
+     (2019). A unified framework for sparse relaxed regularized regression:
+     SR3. IEEE Access, 7, 1404-1423.
+   - Kaptanoglu, A. A., de Silva, B. M., Fasel, U., Kaheman, K., Goldschmidt,
+     A. J., Callaham, J., Delahunt, C. B., Nicolaou, Z. G., Champion, K.,
+     Loiseau, J.-C., Kutz, J. N., & Brunton, S. L. (2022). PySINDy: A
+     comprehensive Python package for robust sparse system identification.
+     Journal of Open Source Software, 7(69), 3994.

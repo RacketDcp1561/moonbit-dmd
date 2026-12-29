@@ -1,0 +1,3 @@
+# Exclude offline reference oracles and CI workflows from published Mooncakes archive
+verification/
+.github/
