@@ -114,7 +114,11 @@ pub fn fit_hankel_dmd_matrix(
     Err(e) => return Err(e)
   }
   Ok({
-    variant: "hankel_dmd",
+    variant: if config.use_fb {
+      "hankel_fb_dmd"
+    } else {
+      "hankel_dmd"
+    },
     n_states: n,
     n_snapshots: m,
     rank: h_res.rank,

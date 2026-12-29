@@ -18,6 +18,10 @@ pub fn audit_dmdc(SnapshotDataset, DmdcResult, AuditConfig) -> AuditCertificate
 
 pub fn audit_sindy(SnapshotDataset, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
 
+pub fn audit_sindy_control(SnapshotDataset, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
+
+pub fn audit_tlsq_dmd(SnapshotDataset, DmdResult, Int32, AuditConfig) -> AuditCertificate
+
 pub fn audit_to_json(AuditCertificate) -> String
 
 pub fn build_feature_library(DenseMatrix, Array[FeatureSpec]) -> DenseMatrix
@@ -28,6 +32,8 @@ pub fn build_hankel_matrix(DenseMatrix, Int32) -> Result[DenseMatrix, DmdError]
 
 pub fn classify_stability(Complex, Double) -> StabilityClass
 
+pub fn compute_optimal_dmd_amplitudes(DenseMatrix, Array[Complex], ComplexMatrix) -> Result[Array[Complex], DmdError]
+
 pub fn decode_text_bytes(Bytes) -> Result[String, DmdError]
 
 pub fn deembed_hankel_matrix(DenseMatrix, Int32, Int32) -> Result[DenseMatrix, DmdError]
@@ -36,11 +42,17 @@ pub fn demo_coupled_oscillator_csv() -> String
 
 pub fn demo_coupled_oscillator_ms_csv() -> String
 
+pub fn demo_cylinder_wake_csv() -> String
+
+pub fn demo_duffing_sindyc_csv() -> String
+
 pub fn demo_forced_actuator_csv() -> String
 
 pub fn demo_lorenz_csv() -> String
 
 pub fn demo_lotka_volterra_csv() -> String
+
+pub fn demo_lynx_hare_1900_1920_csv() -> String
 
 pub fn demo_noisy_oscillator_csv() -> String
 
@@ -72,6 +84,12 @@ pub fn fit_dmd(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
 
 pub fn fit_dmd_matrix(DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
 
+pub fn fit_dmd_opt(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_dmd_opt_matrix(DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_dmd_pairs(DenseMatrix, DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
+
 pub fn fit_dmdc(SnapshotDataset, DmdcConfig) -> Result[DmdcResult, DmdError]
 
 pub fn fit_dmdc_matrix(DenseMatrix, DenseMatrix, Double, DmdcConfig) -> Result[DmdcResult, DmdError]
@@ -86,7 +104,17 @@ pub fn fit_hankel_dmd_matrix(DenseMatrix, Double, HankelConfig) -> Result[DmdRes
 
 pub fn fit_sindy(SnapshotDataset, SindyConfig) -> Result[SindyResult, DmdError]
 
+pub fn fit_sindy_control(SnapshotDataset, SindyConfig) -> Result[SindyResult, DmdError]
+
+pub fn fit_sindy_control_matrix(DenseMatrix, DenseMatrix, Array[String], Array[String], Double, SindyConfig) -> Result[SindyResult, DmdError]
+
 pub fn fit_sindy_matrix(DenseMatrix, Array[String], Double, SindyConfig) -> Result[SindyResult, DmdError]
+
+pub fn fit_sindy_multi(Array[DenseMatrix], Array[String], Double, SindyConfig) -> Result[SindyResult, DmdError]
+
+pub fn fit_tlsq_dmd(SnapshotDataset, Int32, DmdConfig, Bool) -> Result[DmdResult, DmdError]
+
+pub fn fit_tlsq_dmd_matrix(DenseMatrix, Double, Int32, DmdConfig, Bool) -> Result[DmdResult, DmdError]
 
 pub fn forecast_dmd(DmdResult, Int32) -> Result[DenseMatrix, DmdError]
 
@@ -138,6 +166,8 @@ pub fn simulate_dmdc(DmdcResult, Array[Double], DenseMatrix) -> Result[DenseMatr
 
 pub fn simulate_linear_control(DenseMatrix, DenseMatrix, Array[Double], DenseMatrix) -> Result[DenseMatrix, DmdError]
 
+pub fn simulate_sindy_control_ode(Array[FeatureSpec], DenseMatrix, Array[Double], DenseMatrix, Double) -> Result[DenseMatrix, DmdError]
+
 pub fn simulate_sindy_ode(Array[FeatureSpec], DenseMatrix, Array[Double], Double, Int32) -> Result[DenseMatrix, DmdError]
 
 pub fn sindy_result_to_json(SnapshotDataset, SindyResult, AuditCertificate?) -> String
@@ -153,6 +183,8 @@ pub fn solve_real_lstsq_ridge(DenseMatrix, Array[Double], Double) -> Result[Arra
 pub fn svd_economy(DenseMatrix) -> Result[SvdResult, DmdError]
 
 pub fn synthesize_dmd_trajectory(Array[DmdMode], Int32, Int32) -> Result[DenseMatrix, DmdError]
+
+pub fn tlsq_denoise_pairs(DenseMatrix, DenseMatrix, Int32) -> Result[(DenseMatrix, DenseMatrix), DmdError]
 
 // Errors
 
@@ -459,10 +491,12 @@ pub(all) struct SvdResult {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TimeUnit {
-  Seconds
-  Milliseconds
+  Nanoseconds
   Microseconds
+  Milliseconds
+  Seconds
   Minutes
+  Hours
 }
 pub fn TimeUnit::label(Self) -> String
 pub fn TimeUnit::to_seconds(Self) -> Double

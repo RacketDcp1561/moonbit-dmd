@@ -182,7 +182,7 @@ fn decode_utf8_strict(raw : Bytes, start : Int32) -> Result[String, DmdError] {
       match cp.to_char() {
         Some(ch) => buf.write_char(ch)
         None =>
-          return Err(EncodingError("invalid Unicode scalar value in UTF-16"))
+          return Err(EncodingError("invalid Unicode scalar value in UTF-8"))
       }
       prev_cr = false
     }
@@ -313,27 +313,31 @@ fn parse_strict_double(raw : String, line : Int32) -> Result[Double, DmdError] {
 ///|
 fn parse_time_unit(raw : String, line : Int32) -> Result[TimeUnit, DmdError] {
   let u = to_ascii_upper(trim_ascii(raw))
-  if u == "S" || u == "SEC" || u == "SECOND" || u == "SECONDS" {
-    Ok(Seconds)
-  } else if u == "MS" ||
-    u == "MSEC" ||
-    u == "MILLISECOND" ||
-    u == "MILLISECONDS" {
-    Ok(Milliseconds)
+  if u == "NS" || u == "NSEC" || u == "NANOSECOND" || u == "NANOSECONDS" {
+    Ok(Nanoseconds)
   } else if u == "US" ||
     u == "USEC" ||
     u == "MICROSECOND" ||
     u == "MICROSECONDS" {
     Ok(Microseconds)
+  } else if u == "MS" ||
+    u == "MSEC" ||
+    u == "MILLISECOND" ||
+    u == "MILLISECONDS" {
+    Ok(Milliseconds)
+  } else if u == "S" || u == "SEC" || u == "SECOND" || u == "SECONDS" {
+    Ok(Seconds)
   } else if u == "MIN" || u == "MINUTE" || u == "MINUTES" {
     Ok(Minutes)
+  } else if u == "H" || u == "HR" || u == "HRS" || u == "HOUR" || u == "HOURS" {
+    Ok(Hours)
   } else {
     Err(
       ParseError(
         line,
         "unsupported TIME_UNIT '" +
         trim_ascii(raw) +
-        "' (expected s, ms, us, or min)",
+        "' (expected ns, us, ms, s, min, or h)",
       ),
     )
   }

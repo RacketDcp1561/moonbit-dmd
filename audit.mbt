@@ -43,10 +43,11 @@ fn real_op_eigen_residual(
 
 ///|
 /// Build independent full-space Koopman operator from raw snapshots (or Hankel matrix)
-/// for post-hoc verification of a DMD result.
+/// for post-hoc verification of a DMD result across Exact, Opt, FB, Hankel, Hankel-FB, and TLSQ.
 fn rebuild_dmd_operators(
   dataset : SnapshotDataset,
   result : DmdResult,
+  tlsq_rank_override : Int32,
 ) -> Result[(DenseMatrix, DenseMatrix, DenseMatrix), DmdError] {
   let data_mat = if result.delay_embeddings > 1 {
     match build_hankel_matrix(dataset.states, result.delay_embeddings) {
@@ -61,13 +62,22 @@ fn rebuild_dmd_operators(
   if r <= 0 || m < 3 {
     return Err(InvalidInput("invalid rank or snapshot count during DMD audit"))
   }
-  let x1 = match data_mat.slice_cols(0, m - 1) {
+  let raw_x1 = match data_mat.slice_cols(0, m - 1) {
     Ok(mat) => mat
     Err(e) => return Err(e)
   }
-  let x2 = match data_mat.slice_cols(1, m) {
+  let raw_x2 = match data_mat.slice_cols(1, m) {
     Ok(mat) => mat
     Err(e) => return Err(e)
+  }
+  let (x1, x2) = if result.variant == "tlsq_dmd" {
+    let q = if tlsq_rank_override > 0 { tlsq_rank_override } else { r }
+    match tlsq_denoise_pairs(raw_x1, raw_x2, q) {
+      Ok(pair) => pair
+      Err(e) => return Err(e)
+    }
+  } else {
+    (raw_x1, raw_x2)
   }
   let svd = match svd_economy(x1) {
     Ok(s) => s
@@ -113,7 +123,8 @@ fn rebuild_dmd_operators(
     Err(e) => return Err(e)
   }
   // Recomputed canonical reduced operator Atilde_ref (forward or FB)
-  let atilde_ref = if result.variant == "fb_dmd" {
+  let is_fb = result.variant == "fb_dmd" || result.variant == "hankel_fb_dmd"
+  let atilde_ref = if is_fb {
     let y_r = match ut.matmul(x2) {
       Ok(mat) => mat
       Err(e) => return Err(e)
@@ -167,14 +178,12 @@ fn rebuild_dmd_operators(
 }
 
 ///|
-/// Independently audit an Exact DMD, Forward-Backward DMD, or Hankel-DMD result
-/// directly against raw `dataset` without trusting cached errors or spectral fields.
-/// Fails closed (`certified == false`) on any tampered eigenvalue, frequency, mode,
-/// amplitude, reduced operator, or faked reconstruction error.
-pub fn audit_dmd(
+/// Core independent DMD auditor with optional explicit `tlsq_rank_override`.
+fn audit_dmd_internal(
   dataset : SnapshotDataset,
   result : DmdResult,
   config : AuditConfig,
+  tlsq_rank_override : Int32,
 ) -> AuditCertificate {
   let checks : Array[AuditCheck] = []
   let mut all_ok = true
@@ -295,19 +304,21 @@ pub fn audit_dmd(
   let mut eig_ok = false
   let mut atilde_drift = 1.0e9
   if dims_ok {
-    match rebuild_dmd_operators(dataset, result) {
+    match rebuild_dmd_operators(dataset, result, tlsq_rank_override) {
       Ok((a_exact, a_proj, atilde_ref)) => {
-        // Check reduced operator Atilde consistency (for non-Hankel-FB or exact)
+        // Strictly check reduced operator Atilde consistency across ALL variants (zero exemptions)
         let (ad, _am) = match
           relative_frobenius_error(atilde_ref, result.atilde) {
           Ok(p) => p
           Err(_e) => (1.0e9, 1.0e9)
         }
         atilde_drift = ad
+        let is_fb = result.variant == "fb_dmd" ||
+          result.variant == "hankel_fb_dmd"
         let mut worst = 0.0
         for k = 0; k < result.modes.length(); k = k + 1 {
           let m = result.modes[k]
-          let res_k = if result.variant == "fb_dmd" {
+          let res_k = if is_fb {
             real_op_eigen_residual(a_proj, m.eigenvalue, m.mode_vector)
           } else {
             let re = real_op_eigen_residual(
@@ -327,8 +338,7 @@ pub fn audit_dmd(
           }
         }
         max_eig_res = worst
-        let atilde_ok = result.variant == "hankel_dmd" ||
-          atilde_drift <= config.max_eigen_residual
+        let atilde_ok = atilde_drift <= config.max_eigen_residual
         eig_ok = max_eig_res <= config.max_eigen_residual && atilde_ok
       }
       Err(_e) => {
@@ -450,6 +460,32 @@ pub fn audit_dmd(
     summary,
     sha256_fingerprint: fp,
   }
+}
+
+///|
+/// Independently audit an Exact DMD, Opt-DMD, Forward-Backward DMD, Hankel-DMD,
+/// Hankel-FB-DMD, or TLSQ-DMD (when `tlsq_rank == rank`) result directly against
+/// raw `dataset` without trusting cached errors or spectral fields.
+/// Fails closed (`certified == false`) on any tampered eigenvalue, frequency, mode,
+/// amplitude, reduced operator `atilde`, or faked reconstruction error.
+pub fn audit_dmd(
+  dataset : SnapshotDataset,
+  result : DmdResult,
+  config : AuditConfig,
+) -> AuditCertificate {
+  audit_dmd_internal(dataset, result, config, 0)
+}
+
+///|
+/// Independently audit a TLSQ-DMD result with an explicit `tlsq_rank` (including
+/// when `tlsq_rank != result.rank`) directly against raw `dataset`.
+pub fn audit_tlsq_dmd(
+  dataset : SnapshotDataset,
+  result : DmdResult,
+  tlsq_rank : Int32,
+  config : AuditConfig,
+) -> AuditCertificate {
+  audit_dmd_internal(dataset, result, config, tlsq_rank)
 }
 
 ///|
@@ -852,6 +888,232 @@ pub fn audit_sindy(
         reconstruction_rrmse: 1.0e9,
         summary: "REJECTED: SINDy audit setup failed",
         sha256_fingerprint: sha256_hex("sindy|setup_failed"),
+      }
+    }
+  }
+}
+
+///|
+/// Independently audit a SINDy with Control (SINDYc) result directly against raw
+/// state snapshots, control channels, and `sindy_config`, recomputing derivatives,
+/// augmented library Theta(X, U), sparsity counts, derivative residual, and forced RK4 rollout.
+pub fn audit_sindy_control(
+  dataset : SnapshotDataset,
+  result : SindyResult,
+  sindy_config : SindyConfig,
+  audit_config : AuditConfig,
+) -> AuditCertificate {
+  let checks : Array[AuditCheck] = []
+  let mut all_ok = true
+  let ctrl = match dataset.controls {
+    Some(c) => c
+    None => {
+      checks.push({
+        name: "controls_present",
+        passed: false,
+        measured: 0.0,
+        threshold: 1.0,
+        detail: "raw dataset has no control channels for SINDYc audit",
+      })
+      return {
+        certified: false,
+        algorithm: "sindyc",
+        checks,
+        max_eigen_residual: 1.0e9,
+        reconstruction_rrmse: 1.0e9,
+        summary: "REJECTED: missing controls for SINDYc",
+        sha256_fingerprint: sha256_hex("sindyc|missing_controls"),
+      }
+    }
+  }
+  let n = dataset.states.rows
+  let p = ctrl.rows
+  let specs_res = build_feature_specs(
+    n + p,
+    sindy_config.poly_degree,
+    sindy_config.include_bias,
+    sindy_config.fourier_n_freq,
+  )
+  let xdot_res = differentiate_trajectory(
+    dataset.states,
+    dataset.dt_seconds,
+    sindy_config.diff_method,
+  )
+  let z_res = stack_state_controls(dataset.states, ctrl)
+  match (specs_res, xdot_res, z_res) {
+    (Ok(specs), Ok(xdot_ref), Ok(z_mat)) => {
+      let l = specs.length()
+      let dims_ok = result.coefficients.rows == l &&
+        result.coefficients.cols == n &&
+        result.coefficients.is_finite() &&
+        result.equations.length() == n
+      if !dims_ok {
+        all_ok = false
+      }
+      checks.push({
+        name: "library_and_dimensions",
+        passed: dims_ok,
+        measured: l.to_double(),
+        threshold: 1.0,
+        detail: if dims_ok {
+          "SINDYc coefficient matrix matches augmented (state+control) library"
+        } else {
+          "SINDYc coefficient matrix dimensions or finiteness mismatch"
+        },
+      })
+      let mut nz_count = 0
+      let mut eq_match = dims_ok
+      if dims_ok {
+        for j = 0; j < n; j = j + 1 {
+          let eq = result.equations[j]
+          if eq.all_coefficients.length() != l {
+            eq_match = false
+          } else {
+            for i = 0; i < l; i = i + 1 {
+              let c = result.coefficients.get(i, j)
+              if (c - eq.all_coefficients[i]).abs() >
+                audit_config.consistency_tol {
+                eq_match = false
+              }
+              if c.abs() > 1.0e-12 {
+                nz_count = nz_count + 1
+              }
+            }
+          }
+        }
+        if nz_count != result.nonzero_terms || nz_count == 0 {
+          eq_match = false
+        }
+      }
+      if !eq_match {
+        all_ok = false
+      }
+      checks.push({
+        name: "sparsity_and_equation_parity",
+        passed: eq_match,
+        measured: nz_count.to_double(),
+        threshold: 1.0,
+        detail: if eq_match {
+          "active term count and symbolic actuated equations match coefficient matrix"
+        } else {
+          "equation terms or non-zero count disagrees with coefficient matrix"
+        },
+      })
+      let mut deriv_rr = 1.0e9
+      let mut deriv_ok = false
+      let mut roll_rr = 1.0e9
+      let mut roll_ok = false
+      if dims_ok {
+        let theta = build_feature_library(z_mat, specs)
+        match theta.matmul(result.coefficients) {
+          Ok(pred_t) => {
+            let pred = pred_t.transpose()
+            match relative_frobenius_error(xdot_ref, pred) {
+              Ok((rr, _mx)) => {
+                deriv_rr = rr
+                let drift = (rr - result.derivative_rrmse).abs()
+                deriv_ok = rr <= audit_config.max_rrmse &&
+                  drift <= audit_config.consistency_tol
+              }
+              Err(_e) => deriv_ok = false
+            }
+          }
+          Err(_e) => deriv_ok = false
+        }
+        match
+          simulate_sindy_control_ode(
+            specs,
+            result.coefficients,
+            dataset.states.col(0),
+            ctrl,
+            dataset.dt_seconds,
+          ) {
+          Ok(traj) =>
+            match relative_frobenius_error(dataset.states, traj) {
+              Ok((rr, _mx)) => {
+                roll_rr = rr
+                let drift = (rr - result.rollout_rrmse).abs()
+                roll_ok = rr <= audit_config.max_rollout_rrmse &&
+                  drift <= audit_config.consistency_tol
+              }
+              Err(_e) => roll_ok = false
+            }
+          Err(_e) => roll_ok = false
+        }
+      }
+      if !deriv_ok || !roll_ok {
+        all_ok = false
+      }
+      checks.push({
+        name: "independent_derivative_rrmse",
+        passed: deriv_ok,
+        measured: deriv_rr,
+        threshold: audit_config.max_rrmse,
+        detail: if deriv_ok {
+          "independent Theta(X,U)*Xi derivative residual verified"
+        } else {
+          "SINDYc derivative residual failed threshold or disagreed with reported error"
+        },
+      })
+      checks.push({
+        name: "independent_forced_rk4_rollout",
+        passed: roll_ok,
+        measured: roll_rr,
+        threshold: audit_config.max_rollout_rrmse,
+        detail: if roll_ok {
+          "independent forced RK4 trajectory rollout from x0 verified"
+        } else {
+          "SINDYc forced RK4 rollout failed threshold or disagreed with reported error"
+        },
+      })
+      let fp_buf = StringBuilder()
+      fp_buf.write_string("sindyc|")
+      fp_buf.write_string(result.optimizer)
+      fp_buf.write_string("|")
+      fp_buf.write_string(nz_count.to_string())
+      fp_buf.write_string("|")
+      fp_buf.write_string(canonical_float(deriv_rr))
+      for i = 0; i < result.coefficients.data.length(); i = i + 1 {
+        fp_buf.write_string("|")
+        fp_buf.write_string(canonical_float(result.coefficients.data[i]))
+      }
+      let fp = sha256_hex(fp_buf.to_string())
+      let summary = if all_ok {
+        "CERTIFIED: " +
+        result.optimizer +
+        " active_terms=" +
+        nz_count.to_string() +
+        " deriv_rrmse=" +
+        canonical_float(deriv_rr)
+      } else {
+        "REJECTED: SINDYc failed one or more independent audit checks"
+      }
+      {
+        certified: all_ok,
+        algorithm: result.optimizer,
+        checks,
+        max_eigen_residual: deriv_rr,
+        reconstruction_rrmse: roll_rr,
+        summary,
+        sha256_fingerprint: fp,
+      }
+    }
+    _ => {
+      checks.push({
+        name: "sindyc_setup",
+        passed: false,
+        measured: 1.0e9,
+        threshold: 0.0,
+        detail: "failed to rebuild SINDYc library or derivatives",
+      })
+      {
+        certified: false,
+        algorithm: "sindyc",
+        checks,
+        max_eigen_residual: 1.0e9,
+        reconstruction_rrmse: 1.0e9,
+        summary: "REJECTED: SINDYc audit setup failed",
+        sha256_fingerprint: sha256_hex("sindyc|setup_failed"),
       }
     }
   }

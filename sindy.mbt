@@ -870,6 +870,509 @@ pub fn fit_sindy(
 }
 
 ///|
+/// Fit SINDy jointly across multiple independent trajectory realizations (corresponds
+/// to PySINDy `multiple_trajectories=True`). Each trajectory is differentiated
+/// independently so no spurious boundary jump is introduced between runs, then
+/// feature libraries Theta(X^(k)) and derivatives dX^(k)/dt are vertically stacked.
+pub fn fit_sindy_multi(
+  trajectories : Array[DenseMatrix],
+  state_names : Array[String],
+  dt_seconds : Double,
+  config : SindyConfig,
+) -> Result[SindyResult, DmdError] {
+  let n_traj = trajectories.length()
+  if n_traj == 0 {
+    return Err(InvalidInput("fit_sindy_multi requires at least one trajectory"))
+  }
+  let n = trajectories[0].rows
+  if n <= 0 {
+    return Err(InvalidInput("trajectories must have at least 1 state"))
+  }
+  let specs = match
+    build_feature_specs(
+      n,
+      config.poly_degree,
+      config.include_bias,
+      config.fourier_n_freq,
+    ) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let l = specs.length()
+  let feature_names : Array[String] = []
+  for i = 0; i < l; i = i + 1 {
+    feature_names.push(feature_spec_name(specs[i], state_names))
+  }
+  let xdots : Array[DenseMatrix] = []
+  let thetas : Array[DenseMatrix] = []
+  let mut total_m = 0
+  for k = 0; k < n_traj; k = k + 1 {
+    let tr = trajectories[k]
+    if tr.rows != n || tr.cols < 3 {
+      return Err(
+        DimensionMismatch(
+          "trajectory " +
+          k.to_string() +
+          " has incompatible state count or fewer than 3 samples",
+        ),
+      )
+    }
+    let xd = match
+      differentiate_trajectory(tr, dt_seconds, config.diff_method) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    let th = build_feature_library(tr, specs)
+    xdots.push(xd)
+    thetas.push(th)
+    total_m = total_m + tr.cols
+  }
+  let theta_all = DenseMatrix::zeros(total_m, l)
+  let xdot_all = DenseMatrix::zeros(n, total_m)
+  let mut offset = 0
+  for k = 0; k < n_traj; k = k + 1 {
+    let th = thetas[k]
+    let xd = xdots[k]
+    let mk = xd.cols
+    for t = 0; t < mk; t = t + 1 {
+      for j = 0; j < l; j = j + 1 {
+        theta_all.set(offset + t, j, th.get(t, j))
+      }
+      for s = 0; s < n; s = s + 1 {
+        xdot_all.set(s, offset + t, xd.get(s, t))
+      }
+    }
+    offset = offset + mk
+  }
+  let xdot_t = xdot_all.transpose()
+  let coefficients = match config.optimizer {
+    STLSQ(thresh, alpha, max_iter) =>
+      match optimize_stlsq(theta_all, xdot_t, thresh, alpha, max_iter) {
+        Ok(c) => c
+        Err(e) => return Err(e)
+      }
+    SR3(thresh, nu, soft, max_iter) =>
+      match optimize_sr3(theta_all, xdot_t, thresh, nu, soft, max_iter) {
+        Ok(c) => c
+        Err(e) => return Err(e)
+      }
+  }
+  let xdot_pred_t = match theta_all.matmul(coefficients) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  let xdot_pred = xdot_pred_t.transpose()
+  let (derivative_rrmse, _max_d) = match
+    relative_frobenius_error(xdot_all, xdot_pred) {
+    Ok(pair) => pair
+    Err(e) => return Err(e)
+  }
+  let equations : Array[SindyEquation] = []
+  let mut nonzero_terms = 0
+  for j = 0; j < n; j = j + 1 {
+    let sname = if j < state_names.length() {
+      state_names[j]
+    } else {
+      "x" + j.to_string()
+    }
+    let terms : Array[(String, Double)] = []
+    let all_c = Array::make(l, 0.0)
+    for i = 0; i < l; i = i + 1 {
+      let c = coefficients.get(i, j)
+      all_c[i] = c
+      if c.abs() > 1.0e-12 {
+        terms.push((feature_names[i], c))
+        nonzero_terms = nonzero_terms + 1
+      }
+    }
+    let mut sum_y = 0.0
+    for t = 0; t < total_m; t = t + 1 {
+      sum_y = sum_y + xdot_all.get(j, t)
+    }
+    let mean_y = sum_y / total_m.to_double()
+    let mut ss_res = 0.0
+    let mut ss_tot = 0.0
+    let mut ref_sq = 0.0
+    for t = 0; t < total_m; t = t + 1 {
+      let yt = xdot_all.get(j, t)
+      let yp = xdot_pred.get(j, t)
+      let diff = yt - yp
+      ss_res = ss_res + diff * diff
+      let dev = yt - mean_y
+      ss_tot = ss_tot + dev * dev
+      ref_sq = ref_sq + yt * yt
+    }
+    let eq_rrmse = if ref_sq > 0.0 {
+      (ss_res / ref_sq).sqrt()
+    } else {
+      ss_res.sqrt()
+    }
+    let r_sq = if ss_tot > 0.0 { 1.0 - ss_res / ss_tot } else { 1.0 }
+    equations.push({
+      state_name: sname,
+      terms,
+      all_coefficients: all_c,
+      derivative_rrmse: eq_rrmse,
+      r_squared: r_sq,
+    })
+  }
+  let primary = trajectories[0]
+  let (rollout_states, rollout_rrmse) = match
+    simulate_sindy_ode(
+      specs,
+      coefficients,
+      primary.col(0),
+      dt_seconds,
+      primary.cols,
+    ) {
+    Ok(traj) =>
+      match relative_frobenius_error(primary, traj) {
+        Ok((err, _max_e)) => (traj, err)
+        Err(_e) => (traj, 1.0e9)
+      }
+    Err(_e) => (DenseMatrix::zeros(n, primary.cols), 1.0e9)
+  }
+  let total_terms = l * n
+  let sparsity_ratio = if total_terms > 0 {
+    1.0 - nonzero_terms.to_double() / total_terms.to_double()
+  } else {
+    0.0
+  }
+  Ok({
+    optimizer: config.optimizer.label(),
+    diff_method: config.diff_method.label(),
+    poly_degree: config.poly_degree,
+    include_bias: config.include_bias,
+    fourier_n_freq: config.fourier_n_freq,
+    feature_names,
+    coefficients,
+    equations,
+    xdot_true: xdot_all,
+    xdot_pred,
+    derivative_rrmse,
+    rollout_states,
+    rollout_rrmse,
+    nonzero_terms,
+    total_terms,
+    sparsity_ratio,
+  })
+}
+
+///|
+/// Stack state matrix X (n x m) and control matrix U (p x m) vertically into Z ((n+p) x m).
+fn stack_state_controls(
+  states : DenseMatrix,
+  controls : DenseMatrix,
+) -> Result[DenseMatrix, DmdError] {
+  if states.cols != controls.cols {
+    return Err(
+      DimensionMismatch(
+        "SINDYc states and controls must have equal sample counts",
+      ),
+    )
+  }
+  let n = states.rows
+  let p = controls.rows
+  let m = states.cols
+  let z = DenseMatrix::zeros(n + p, m)
+  for k = 0; k < m; k = k + 1 {
+    for i = 0; i < n; i = i + 1 {
+      z.set(i, k, states.get(i, k))
+    }
+    for c = 0; c < p; c = c + 1 {
+      z.set(n + c, k, controls.get(c, k))
+    }
+  }
+  Ok(z)
+}
+
+///|
+/// Integrate a discovered SINDYc actuated nonlinear ODE dx/dt = Xi^T * Theta(x, u)
+/// using classical 4th-order Runge-Kutta (RK4) with midpoint linear control interpolation.
+pub fn simulate_sindy_control_ode(
+  specs : Array[FeatureSpec],
+  coefficients : DenseMatrix,
+  x0 : Array[Double],
+  controls : DenseMatrix,
+  dt_seconds : Double,
+) -> Result[DenseMatrix, DmdError] {
+  let n = coefficients.cols
+  let p = controls.rows
+  let m = controls.cols
+  if x0.length() != n || p <= 0 || m < 2 || dt_seconds <= 0.0 {
+    return Err(InvalidInput("invalid arguments to simulate_sindy_control_ode"))
+  }
+  let traj = DenseMatrix::zeros(n, m)
+  for i = 0; i < n; i = i + 1 {
+    traj.set(i, 0, x0[i])
+  }
+  let mut x = x0.copy()
+  let concat = fn(sv : Array[Double], uv : Array[Double]) -> Array[Double] {
+    let out = Array::make(n + p, 0.0)
+    for i = 0; i < n; i = i + 1 {
+      out[i] = sv[i]
+    }
+    for c = 0; c < p; c = c + 1 {
+      out[n + c] = uv[c]
+    }
+    out
+  }
+  for step = 0; step < m - 1; step = step + 1 {
+    let u0 = controls.col(step)
+    let u1 = controls.col(step + 1)
+    let umid = Array::make(p, 0.0)
+    for c = 0; c < p; c = c + 1 {
+      umid[c] = 0.5 * (u0[c] + u1[c])
+    }
+    let k1 = match evaluate_sindy_rhs(specs, coefficients, concat(x, u0)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let x2 = Array::make(n, 0.0)
+    for i = 0; i < n; i = i + 1 {
+      x2[i] = x[i] + 0.5 * dt_seconds * k1[i]
+    }
+    let k2 = match evaluate_sindy_rhs(specs, coefficients, concat(x2, umid)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let x3 = Array::make(n, 0.0)
+    for i = 0; i < n; i = i + 1 {
+      x3[i] = x[i] + 0.5 * dt_seconds * k2[i]
+    }
+    let k3 = match evaluate_sindy_rhs(specs, coefficients, concat(x3, umid)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let x4 = Array::make(n, 0.0)
+    for i = 0; i < n; i = i + 1 {
+      x4[i] = x[i] + dt_seconds * k3[i]
+    }
+    let k4 = match evaluate_sindy_rhs(specs, coefficients, concat(x4, u1)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let x_next = Array::make(n, 0.0)
+    for i = 0; i < n; i = i + 1 {
+      let val = x[i] +
+        dt_seconds / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i])
+      if !val.is_finite() || val.abs() > 1.0e9 {
+        return Err(
+          NumericalOverflow(
+            "SINDYc RK4 rollout diverged at step " + (step + 1).to_string(),
+          ),
+        )
+      }
+      x_next[i] = val
+      traj.set(i, step + 1, val)
+    }
+    x = x_next
+  }
+  Ok(traj)
+}
+
+///|
+/// Fit SINDy with Control (SINDYc, Brunton, Proctor & Kutz 2016; PySINDy `fit(X, u=U)`):
+/// discovers sparse actuated nonlinear governing equations dx/dt = Theta(x, u) * Xi.
+pub fn fit_sindy_control_matrix(
+  states : DenseMatrix,
+  controls : DenseMatrix,
+  state_names : Array[String],
+  control_names : Array[String],
+  dt_seconds : Double,
+  config : SindyConfig,
+) -> Result[SindyResult, DmdError] {
+  let n = states.rows
+  let m = states.cols
+  let p = controls.rows
+  if n <= 0 || p <= 0 || m < 3 || controls.cols != m {
+    return Err(
+      InvalidInput(
+        "SINDYc requires at least 1 state, 1 control channel, and >= 3 aligned samples",
+      ),
+    )
+  }
+  let xdot_true = match
+    differentiate_trajectory(states, dt_seconds, config.diff_method) {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
+  let combined_names : Array[String] = []
+  for i = 0; i < n; i = i + 1 {
+    combined_names.push(
+      if i < state_names.length() {
+        state_names[i]
+      } else {
+        "x" + i.to_string()
+      },
+    )
+  }
+  for c = 0; c < p; c = c + 1 {
+    combined_names.push(
+      if c < control_names.length() {
+        control_names[c]
+      } else {
+        "u" + c.to_string()
+      },
+    )
+  }
+  let specs = match
+    build_feature_specs(
+      n + p,
+      config.poly_degree,
+      config.include_bias,
+      config.fourier_n_freq,
+    ) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let l = specs.length()
+  let feature_names : Array[String] = []
+  for i = 0; i < l; i = i + 1 {
+    feature_names.push(feature_spec_name(specs[i], combined_names))
+  }
+  let z_mat = match stack_state_controls(states, controls) {
+    Ok(z) => z
+    Err(e) => return Err(e)
+  }
+  let theta = build_feature_library(z_mat, specs)
+  let xdot_t = xdot_true.transpose()
+  let coefficients = match config.optimizer {
+    STLSQ(thresh, alpha, max_iter) =>
+      match optimize_stlsq(theta, xdot_t, thresh, alpha, max_iter) {
+        Ok(c) => c
+        Err(e) => return Err(e)
+      }
+    SR3(thresh, nu, soft, max_iter) =>
+      match optimize_sr3(theta, xdot_t, thresh, nu, soft, max_iter) {
+        Ok(c) => c
+        Err(e) => return Err(e)
+      }
+  }
+  let xdot_pred_t = match theta.matmul(coefficients) {
+    Ok(pr) => pr
+    Err(e) => return Err(e)
+  }
+  let xdot_pred = xdot_pred_t.transpose()
+  let (derivative_rrmse, _max_d) = match
+    relative_frobenius_error(xdot_true, xdot_pred) {
+    Ok(pair) => pair
+    Err(e) => return Err(e)
+  }
+  let equations : Array[SindyEquation] = []
+  let mut nonzero_terms = 0
+  for j = 0; j < n; j = j + 1 {
+    let sname = combined_names[j]
+    let terms : Array[(String, Double)] = []
+    let all_c = Array::make(l, 0.0)
+    for i = 0; i < l; i = i + 1 {
+      let c = coefficients.get(i, j)
+      all_c[i] = c
+      if c.abs() > 1.0e-12 {
+        terms.push((feature_names[i], c))
+        nonzero_terms = nonzero_terms + 1
+      }
+    }
+    let mut sum_y = 0.0
+    for t = 0; t < m; t = t + 1 {
+      sum_y = sum_y + xdot_true.get(j, t)
+    }
+    let mean_y = sum_y / m.to_double()
+    let mut ss_res = 0.0
+    let mut ss_tot = 0.0
+    let mut ref_sq = 0.0
+    for t = 0; t < m; t = t + 1 {
+      let yt = xdot_true.get(j, t)
+      let yp = xdot_pred.get(j, t)
+      let diff = yt - yp
+      ss_res = ss_res + diff * diff
+      let dev = yt - mean_y
+      ss_tot = ss_tot + dev * dev
+      ref_sq = ref_sq + yt * yt
+    }
+    let eq_rrmse = if ref_sq > 0.0 {
+      (ss_res / ref_sq).sqrt()
+    } else {
+      ss_res.sqrt()
+    }
+    let r_sq = if ss_tot > 0.0 { 1.0 - ss_res / ss_tot } else { 1.0 }
+    equations.push({
+      state_name: sname,
+      terms,
+      all_coefficients: all_c,
+      derivative_rrmse: eq_rrmse,
+      r_squared: r_sq,
+    })
+  }
+  let (rollout_states, rollout_rrmse) = match
+    simulate_sindy_control_ode(
+      specs,
+      coefficients,
+      states.col(0),
+      controls,
+      dt_seconds,
+    ) {
+    Ok(traj) =>
+      match relative_frobenius_error(states, traj) {
+        Ok((err, _max_e)) => (traj, err)
+        Err(_e) => (traj, 1.0e9)
+      }
+    Err(_e) => (DenseMatrix::zeros(n, m), 1.0e9)
+  }
+  let total_terms = l * n
+  let sparsity_ratio = if total_terms > 0 {
+    1.0 - nonzero_terms.to_double() / total_terms.to_double()
+  } else {
+    0.0
+  }
+  Ok({
+    optimizer: "sindyc_" + config.optimizer.label(),
+    diff_method: config.diff_method.label(),
+    poly_degree: config.poly_degree,
+    include_bias: config.include_bias,
+    fourier_n_freq: config.fourier_n_freq,
+    feature_names,
+    coefficients,
+    equations,
+    xdot_true,
+    xdot_pred,
+    derivative_rrmse,
+    rollout_states,
+    rollout_rrmse,
+    nonzero_terms,
+    total_terms,
+    sparsity_ratio,
+  })
+}
+
+///|
+/// Fit SINDy with Control (SINDYc) to a parsed SnapshotDataset declaring `# CONTROLS:`.
+pub fn fit_sindy_control(
+  dataset : SnapshotDataset,
+  config : SindyConfig,
+) -> Result[SindyResult, DmdError] {
+  match dataset.controls {
+    Some(ctrl) =>
+      fit_sindy_control_matrix(
+        dataset.states,
+        ctrl,
+        dataset.state_names,
+        dataset.control_names,
+        dataset.dt_seconds,
+        config,
+      )
+    None =>
+      Err(
+        InvalidInput(
+          "dataset '" +
+          dataset.name +
+          "' has no control channels (declare # CONTROLS: ... for SINDYc)",
+        ),
+      )
+  }
+}
+
+///|
 /// Format a discovered SINDy equation into a readable symbolic string,
 /// e.g. `dx/dt = -10.0000*x + 10.0000*y`.
 pub fn format_sindy_equation(eq : SindyEquation) -> String {

@@ -79,29 +79,35 @@ pub(all) struct ComplexMatrix {
 /// Physical time unit for snapshot timestamps and sampling intervals.
 #derive(Eq, Debug)
 pub(all) enum TimeUnit {
-  Seconds
-  Milliseconds
+  Nanoseconds
   Microseconds
+  Milliseconds
+  Seconds
   Minutes
+  Hours
 }
 
 ///|
 pub fn TimeUnit::to_seconds(self : TimeUnit) -> Double {
   match self {
-    Seconds => 1.0
-    Milliseconds => 1.0e-3
+    Nanoseconds => 1.0e-9
     Microseconds => 1.0e-6
+    Milliseconds => 1.0e-3
+    Seconds => 1.0
     Minutes => 60.0
+    Hours => 3600.0
   }
 }
 
 ///|
 pub fn TimeUnit::label(self : TimeUnit) -> String {
   match self {
-    Seconds => "s"
-    Milliseconds => "ms"
+    Nanoseconds => "ns"
     Microseconds => "us"
+    Milliseconds => "ms"
+    Seconds => "s"
     Minutes => "min"
+    Hours => "h"
   }
 }
 
