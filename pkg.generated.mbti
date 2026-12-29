@@ -1,0 +1,472 @@
+// Generated file, DON'T EDIT IT
+package "moonport/dmd"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const EPS_MACHINE : Double = 2.220446049250313e-16
+
+pub const MAX_INPUT_BYTES : Int32 = 16777216
+
+pub const SCHEMA_VERSION : String = "1.0.0"
+
+pub fn audit_dmd(SnapshotDataset, DmdResult, AuditConfig) -> AuditCertificate
+
+pub fn audit_dmdc(SnapshotDataset, DmdcResult, AuditConfig) -> AuditCertificate
+
+pub fn audit_sindy(SnapshotDataset, SindyResult, SindyConfig, AuditConfig) -> AuditCertificate
+
+pub fn audit_to_json(AuditCertificate) -> String
+
+pub fn build_feature_library(DenseMatrix, Array[FeatureSpec]) -> DenseMatrix
+
+pub fn build_feature_specs(Int32, Int32, Bool, Int32) -> Result[Array[FeatureSpec], DmdError]
+
+pub fn build_hankel_matrix(DenseMatrix, Int32) -> Result[DenseMatrix, DmdError]
+
+pub fn classify_stability(Complex, Double) -> StabilityClass
+
+pub fn decode_text_bytes(Bytes) -> Result[String, DmdError]
+
+pub fn deembed_hankel_matrix(DenseMatrix, Int32, Int32) -> Result[DenseMatrix, DmdError]
+
+pub fn demo_coupled_oscillator_csv() -> String
+
+pub fn demo_coupled_oscillator_ms_csv() -> String
+
+pub fn demo_forced_actuator_csv() -> String
+
+pub fn demo_lorenz_csv() -> String
+
+pub fn demo_lotka_volterra_csv() -> String
+
+pub fn demo_noisy_oscillator_csv() -> String
+
+pub fn demo_standing_wave_csv() -> String
+
+pub fn diff_dmd_results(DmdResult, DmdResult, Double) -> DmdDiffReport
+
+pub fn diff_to_json(DmdDiffReport) -> String
+
+pub fn differentiate_trajectory(DenseMatrix, Double, DiffMethod) -> Result[DenseMatrix, DmdError]
+
+pub fn dmd_result_to_json(SnapshotDataset, DmdResult, AuditCertificate?) -> String
+
+pub fn dmdc_result_to_json(SnapshotDataset, DmdcResult, AuditCertificate?) -> String
+
+pub fn eig_real(DenseMatrix) -> Result[EigResult, DmdError]
+
+pub fn encode_dmd_csv(SnapshotDataset) -> String
+
+pub fn error_to_json(DmdError) -> String
+
+pub fn evaluate_feature_vector(Array[FeatureSpec], Array[Double]) -> Array[Double]
+
+pub fn evaluate_sindy_rhs(Array[FeatureSpec], DenseMatrix, Array[Double]) -> Result[Array[Double], DmdError]
+
+pub fn feature_spec_name(FeatureSpec, Array[String]) -> String
+
+pub fn fit_dmd(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_dmd_matrix(DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_dmdc(SnapshotDataset, DmdcConfig) -> Result[DmdcResult, DmdError]
+
+pub fn fit_dmdc_matrix(DenseMatrix, DenseMatrix, Double, DmdcConfig) -> Result[DmdcResult, DmdError]
+
+pub fn fit_fb_dmd(SnapshotDataset, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_fb_dmd_matrix(DenseMatrix, Double, DmdConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_hankel_dmd(SnapshotDataset, HankelConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_hankel_dmd_matrix(DenseMatrix, Double, HankelConfig) -> Result[DmdResult, DmdError]
+
+pub fn fit_sindy(SnapshotDataset, SindyConfig) -> Result[SindyResult, DmdError]
+
+pub fn fit_sindy_matrix(DenseMatrix, Array[String], Double, SindyConfig) -> Result[SindyResult, DmdError]
+
+pub fn forecast_dmd(DmdResult, Int32) -> Result[DenseMatrix, DmdError]
+
+pub fn forecast_to_json(SnapshotDataset, DmdResult, DenseMatrix) -> String
+
+pub fn format_sindy_equation(SindyEquation) -> String
+
+pub fn gavish_donoho_omega(Double) -> Double
+
+pub fn gavish_donoho_rank(Array[Double], Int32, Int32) -> Int32
+
+pub fn householder_qr(DenseMatrix) -> Result[(DenseMatrix, DenseMatrix), DmdError]
+
+pub fn invert_complex_matrix(ComplexMatrix) -> Result[ComplexMatrix, DmdError]
+
+pub fn invert_real_matrix(DenseMatrix) -> Result[DenseMatrix, DmdError]
+
+pub fn matrix_sqrt_aligned(DenseMatrix, DenseMatrix) -> Result[DenseMatrix, DmdError]
+
+pub fn parse_dmd_bytes(Bytes) -> Result[SnapshotDataset, DmdError]
+
+pub fn parse_dmd_csv(String) -> Result[SnapshotDataset, DmdError]
+
+pub fn predict_dmd_at_times(DmdResult, Array[Double]) -> Result[DenseMatrix, DmdError]
+
+pub fn real_schur(DenseMatrix) -> Result[(DenseMatrix, DenseMatrix), DmdError]
+
+pub fn relative_frobenius_error(DenseMatrix, DenseMatrix) -> Result[(Double, Double), DmdError]
+
+pub fn render_dmd_html(SnapshotDataset, DmdResult, DenseMatrix?, AuditCertificate) -> String
+
+pub fn render_dmd_svg(SnapshotDataset, DmdResult, DenseMatrix?) -> String
+
+pub fn render_dmdc_html(SnapshotDataset, DmdcResult, AuditCertificate) -> String
+
+pub fn render_dmdc_svg(SnapshotDataset, DmdcResult) -> String
+
+pub fn render_sindy_html(SnapshotDataset, SindyResult, AuditCertificate) -> String
+
+pub fn render_sindy_svg(SnapshotDataset, SindyResult) -> String
+
+pub fn select_svd_rank(Array[Double], Int32, Int32, SvdRank) -> Result[Int32, DmdError]
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_hex(String) -> String
+
+pub fn simulate_dmdc(DmdcResult, Array[Double], DenseMatrix) -> Result[DenseMatrix, DmdError]
+
+pub fn simulate_linear_control(DenseMatrix, DenseMatrix, Array[Double], DenseMatrix) -> Result[DenseMatrix, DmdError]
+
+pub fn simulate_sindy_ode(Array[FeatureSpec], DenseMatrix, Array[Double], Double, Int32) -> Result[DenseMatrix, DmdError]
+
+pub fn sindy_result_to_json(SnapshotDataset, SindyResult, AuditCertificate?) -> String
+
+pub fn solve_complex_linear(ComplexMatrix, Array[Complex]) -> Result[Array[Complex], DmdError]
+
+pub fn solve_complex_lstsq(ComplexMatrix, Array[Complex]) -> Result[Array[Complex], DmdError]
+
+pub fn solve_real_linear(DenseMatrix, Array[Double]) -> Result[Array[Double], DmdError]
+
+pub fn solve_real_lstsq_ridge(DenseMatrix, Array[Double], Double) -> Result[Array[Double], DmdError]
+
+pub fn svd_economy(DenseMatrix) -> Result[SvdResult, DmdError]
+
+pub fn synthesize_dmd_trajectory(Array[DmdMode], Int32, Int32) -> Result[DenseMatrix, DmdError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditCertificate {
+  certified : Bool
+  algorithm : String
+  checks : Array[AuditCheck]
+  max_eigen_residual : Double
+  reconstruction_rrmse : Double
+  summary : String
+  sha256_fingerprint : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditCheck {
+  name : String
+  passed : Bool
+  measured : Double
+  threshold : Double
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditConfig {
+  max_rrmse : Double
+  max_eigen_residual : Double
+  max_rollout_rrmse : Double
+  consistency_tol : Double
+}
+pub fn AuditConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Complex {
+  re : Double
+  im : Double
+}
+pub fn Complex::abs(Self) -> Double
+pub fn Complex::abs_sq(Self) -> Double
+pub fn Complex::add(Self, Self) -> Self
+pub fn Complex::arg(Self) -> Double
+pub fn Complex::conj(Self) -> Self
+pub fn Complex::div(Self, Self) -> Result[Self, DmdError]
+pub fn Complex::exp(Self) -> Self
+pub fn Complex::from_real(Double) -> Self
+pub fn Complex::is_finite(Self) -> Bool
+pub fn Complex::ln(Self) -> Result[Self, DmdError]
+pub fn Complex::mul(Self, Self) -> Self
+pub fn Complex::neg(Self) -> Self
+pub fn Complex::new(Double, Double) -> Self
+pub fn Complex::one() -> Self
+pub fn Complex::pow_int(Self, Int32) -> Self
+pub fn Complex::scale(Self, Double) -> Self
+pub fn Complex::sqrt(Self) -> Self
+pub fn Complex::sub(Self, Self) -> Self
+pub fn Complex::zero() -> Self
+
+#derive(@debug.Debug)
+pub(all) struct ComplexMatrix {
+  rows : Int32
+  cols : Int32
+  data : Array[Complex]
+}
+pub fn ComplexMatrix::clone(Self) -> Self
+pub fn ComplexMatrix::col(Self, Int32) -> Array[Complex]
+pub fn ComplexMatrix::from_real(DenseMatrix) -> Self
+pub fn ComplexMatrix::get(Self, Int32, Int32) -> Complex
+pub fn ComplexMatrix::matmul(Self, Self) -> Result[Self, DmdError]
+pub fn ComplexMatrix::matmul_real_left(DenseMatrix, Self) -> Result[Self, DmdError]
+pub fn ComplexMatrix::set(Self, Int32, Int32, Complex) -> Unit
+pub fn ComplexMatrix::zeros(Int32, Int32) -> Self
+
+#derive(@debug.Debug)
+pub(all) struct DenseMatrix {
+  rows : Int32
+  cols : Int32
+  data : Array[Double]
+}
+pub fn DenseMatrix::add(Self, Self) -> Result[Self, DmdError]
+pub fn DenseMatrix::clone(Self) -> Self
+pub fn DenseMatrix::col(Self, Int32) -> Array[Double]
+pub fn DenseMatrix::frobenius_norm(Self) -> Double
+pub fn DenseMatrix::get(Self, Int32, Int32) -> Double
+pub fn DenseMatrix::identity(Int32) -> Self
+pub fn DenseMatrix::is_finite(Self) -> Bool
+pub fn DenseMatrix::matmul(Self, Self) -> Result[Self, DmdError]
+pub fn DenseMatrix::matvec(Self, Array[Double]) -> Result[Array[Double], DmdError]
+pub fn DenseMatrix::new(Int32, Int32, Array[Double]) -> Result[Self, DmdError]
+pub fn DenseMatrix::row(Self, Int32) -> Array[Double]
+pub fn DenseMatrix::set(Self, Int32, Int32, Double) -> Unit
+pub fn DenseMatrix::slice_cols(Self, Int32, Int32) -> Result[Self, DmdError]
+pub fn DenseMatrix::slice_rows(Self, Int32, Int32) -> Result[Self, DmdError]
+pub fn DenseMatrix::sub(Self, Self) -> Result[Self, DmdError]
+pub fn DenseMatrix::transpose(Self) -> Self
+pub fn DenseMatrix::zeros(Int32, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiffMethod {
+  Central2
+  Central4
+  SavitzkyGolay(Int32, Int32)
+}
+pub fn DiffMethod::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DmdConfig {
+  svd_rank : SvdRank
+  exact_modes : Bool
+  stability_tol : Double
+}
+pub fn DmdConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DmdDiffReport {
+  within_tolerance : Bool
+  tolerance : Double
+  rank_a : Int32
+  rank_b : Int32
+  max_eigenvalue_diff : Double
+  max_frequency_hz_diff : Double
+  max_growth_rate_diff : Double
+  max_rrmse_diff : Double
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DmdError {
+  InvalidInput(String)
+  ParseError(Int32, String)
+  EncodingError(String)
+  DimensionMismatch(String)
+  SingularMatrix(String)
+  RankDeficient(String)
+  ConvergenceError(String)
+  NumericalOverflow(String)
+}
+pub fn DmdError::code(Self) -> String
+pub fn DmdError::message(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct DmdMode {
+  index : Int32
+  eigenvalue : Complex
+  omega : Complex
+  frequency_hz : Double
+  growth_rate : Double
+  damping_ratio : Double
+  period_seconds : Double
+  amplitude : Complex
+  energy : Double
+  stability : StabilityClass
+  mode_vector : Array[Complex]
+}
+
+#derive(@debug.Debug)
+pub(all) struct DmdResult {
+  variant : String
+  n_states : Int32
+  n_snapshots : Int32
+  rank : Int32
+  dt_seconds : Double
+  delay_embeddings : Int32
+  singular_values : Array[Double]
+  atilde : DenseMatrix
+  modes : Array[DmdMode]
+  reconstructed : DenseMatrix
+  rrmse : Double
+  max_abs_error : Double
+}
+
+#derive(@debug.Debug)
+pub(all) struct DmdcConfig {
+  rank_input : SvdRank
+  rank_output : SvdRank
+  known_b : DenseMatrix?
+  stability_tol : Double
+}
+pub fn DmdcConfig::default() -> Self
+
+#derive(@debug.Debug)
+pub(all) struct DmdcResult {
+  n_states : Int32
+  n_controls : Int32
+  n_snapshots : Int32
+  rank_input : Int32
+  rank_output : Int32
+  dt_seconds : Double
+  known_b : Bool
+  a_matrix : DenseMatrix
+  b_matrix : DenseMatrix
+  modes : Array[DmdMode]
+  one_step_rrmse : Double
+  rollout_states : DenseMatrix
+  rollout_rrmse : Double
+}
+
+#derive(@debug.Debug)
+pub(all) struct EigResult {
+  values : Array[Complex]
+  vectors : ComplexMatrix
+  schur_t : DenseMatrix
+  schur_z : DenseMatrix
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FeatureSpec {
+  Poly(Array[Int32])
+  Sin(Int32, Int32)
+  Cos(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HankelConfig {
+  delays : Int32
+  svd_rank : SvdRank
+  exact_modes : Bool
+  use_fb : Bool
+  stability_tol : Double
+}
+pub fn HankelConfig::default(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SindyConfig {
+  poly_degree : Int32
+  include_bias : Bool
+  fourier_n_freq : Int32
+  diff_method : DiffMethod
+  optimizer : SindyOptimizer
+}
+pub fn SindyConfig::default() -> Self
+
+#derive(@debug.Debug)
+pub(all) struct SindyEquation {
+  state_name : String
+  terms : Array[(String, Double)]
+  all_coefficients : Array[Double]
+  derivative_rrmse : Double
+  r_squared : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SindyOptimizer {
+  STLSQ(Double, Double, Int32)
+  SR3(Double, Double, Bool, Int32)
+}
+pub fn SindyOptimizer::label(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct SindyResult {
+  optimizer : String
+  diff_method : String
+  poly_degree : Int32
+  include_bias : Bool
+  fourier_n_freq : Int32
+  feature_names : Array[String]
+  coefficients : DenseMatrix
+  equations : Array[SindyEquation]
+  xdot_true : DenseMatrix
+  xdot_pred : DenseMatrix
+  derivative_rrmse : Double
+  rollout_states : DenseMatrix
+  rollout_rrmse : Double
+  nonzero_terms : Int32
+  total_terms : Int32
+  sparsity_ratio : Double
+}
+
+#derive(@debug.Debug)
+pub(all) struct SnapshotDataset {
+  name : String
+  dt_raw : Double
+  time_unit : TimeUnit
+  dt_seconds : Double
+  state_names : Array[String]
+  control_names : Array[String]
+  times_seconds : Array[Double]
+  states : DenseMatrix
+  controls : DenseMatrix?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StabilityClass {
+  Stable
+  Marginal
+  Unstable
+}
+pub fn StabilityClass::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SvdRank {
+  Full
+  Fixed(Int32)
+  Energy(Double)
+  OptimalGavishDonoho
+}
+
+#derive(@debug.Debug)
+pub(all) struct SvdResult {
+  u : DenseMatrix
+  s : Array[Double]
+  v : DenseMatrix
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimeUnit {
+  Seconds
+  Milliseconds
+  Microseconds
+  Minutes
+}
+pub fn TimeUnit::label(Self) -> String
+pub fn TimeUnit::to_seconds(Self) -> Double
+
+// Type aliases
+
+// Traits

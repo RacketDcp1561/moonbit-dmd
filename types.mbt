@@ -194,7 +194,7 @@ pub(all) struct DmdConfig {
 
 ///|
 pub fn DmdConfig::default() -> DmdConfig {
-  { svd_rank: OptimalGavishDonoho, exact_modes: true, stability_tol: 1.0e-3, }
+  { svd_rank: Full, exact_modes: true, stability_tol: 1.0e-3, }
 }
 
 ///|

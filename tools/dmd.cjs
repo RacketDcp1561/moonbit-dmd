@@ -58,7 +58,7 @@ function usageText() {
     "  --stdin                  Read raw CSV bytes from stdin (16 MiB cap)",
     "  --out <path>             Write output atomically to <path>",
     "  --exclusive              Fail with exit code 2 if --out already exists",
-    "  --rank <int|auto|full>   SVD rank (default: auto = Gavish-Donoho)",
+    "  --rank <int|auto|full>   SVD rank (default: full; auto = Gavish-Donoho)",
     "  --delays <int>           Hankel time-delay embeddings (default: 10)",
     "  --max-rrmse <float>      Audit RRMSE threshold (default: 0.15)",
     "  --mode <name>            Algorithm mode for forecast/audit/diff/render",
@@ -188,11 +188,11 @@ function writeOutput(text, outPath, exclusive) {
 }
 
 function parseRankOpt(raw) {
-  if (raw === undefined || raw === null || raw === "" || raw === "auto") {
-    return 0;
-  }
-  if (raw === "full") {
+  if (raw === undefined || raw === null || raw === "" || raw === "full") {
     return -1;
+  }
+  if (raw === "auto" || raw === "gd" || raw === "gavish-donoho") {
+    return 0;
   }
   if (!/^\d+$/.test(String(raw))) {
     failUsage(`invalid --rank value '${raw}' (expected positive int, 'auto', or 'full')`);
