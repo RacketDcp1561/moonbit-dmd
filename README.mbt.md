@@ -1,8 +1,10 @@
 # RacketDcp1561/dmd — Executable Package Examples
 
-Clean-room pure MoonBit Dynamic Mode Decomposition (Exact DMD, Forward-Backward DMD, Time-Delay Hankel-DMD, DMDc) and Sparse Identification of Nonlinear Dynamics (SINDy with STLSQ & SR3).
+> **Live Package**: [https://mooncakes.io/docs/RacketDcp1561/dmd](https://mooncakes.io/docs/RacketDcp1561/dmd) · `moon add RacketDcp1561/dmd@0.3.2` · Apache-2.0 · `moonc >= 1.0.0-rc3`
 
-All examples below are executed automatically by `moon test` across `js`, `wasm-gc`, and `native`.
+Clean-room pure MoonBit Dynamic Mode Decomposition (Exact/Opt/TLSQ/Paired/Forward-Backward/Hankel DMD, DMDc) and Sparse Identification of Nonlinear Dynamics (SINDy, Multi-Trajectory SINDy, and actuated SINDYc with STLSQ & SR3).
+
+All 8 examples below are executed automatically by `moon test` (debug & `--release`) across `js`, `wasm-gc`, and `native`.
 
 ## 1. Exact DMD Modal Analysis & Multi-Step Forecasting
 

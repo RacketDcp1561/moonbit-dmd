@@ -8,13 +8,14 @@ All measurements below were executed directly against the repository at commit H
 
 | Gate | Command | Result |
 |---|---|---|
-| Compiler Floor | `python tools/check-moonc-version.py` | **PASS** (`moonc 1.0.0-rc3 >= 1.0.0-rc1`) |
+| Compiler Floor | `python tools/check-moonc-version.py` | **PASS** (`moonc 1.0.0-rc3 >= 1.0.0-rc3`) |
 | Formatting | `moon fmt --check` | **PASS** (0 diffs) |
 | Frozen `.mbti` | `moon info --target wasm-gc` | **PASS** (`// Generated file, DON'T EDIT IT`) |
 | Type Check | `moon check --target all --deny-warn` | **PASS** (0 errors, 0 warnings) |
 | JS Test Suite | `moon test --target js --deny-warn` | **PASS** (`96/96` tests: 88 in `dmd_test.mbt` + 8 `README.mbt.md` doc-tests) |
 | Wasm-GC Test Suite | `moon test --target wasm-gc --deny-warn` | **PASS** (`96/96` tests) |
-| Native Test Suite | `moon test --target native --deny-warn` | **PASS** (`96/96` tests) |
+| Native Test Suite (Debug) | `moon test --target native --deny-warn` | **PASS** (`96/96` tests) |
+| 3-Backend Release Test Suite | `moon test --target js/wasm-gc/native --release --deny-warn` | **PASS** (`96/96` tests on all 3 targets) |
 | 3-Backend Release Builds | `moon build --target js/wasm-gc/native --release --deny-warn` | **PASS** (all 4 `cmd/` binaries + `js/` foreign library) |
 | Static Safety Audit | Scan all non-test `.mbt` for `.unwrap()`, `panic()`, `abort()`, `todo()`, `Err(_) => ()`, `_ => ()` | **PASS** (`0` hits) |
 | OSI `LICENSE` Integrity | `verify_osi_license.py --strict-lf` | **PASS** (Apache-2.0, 11,358 B, LF SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`) |
@@ -96,7 +97,7 @@ Every `audit_*` routine independently re-derives operators, eigenpair residuals,
 ## 5. CLI Contracts & Package Archive Gate
 
 - **CLI Subprocess Contracts (`tools/ci-consumers.py`)**: **42/42 PASS** across all 11 subcommands (`dmd` incl. `--opt`/`--tlsq`, `fbdmd`, `hankel`, `dmdc`, `sindy`, `sindyc`, `forecast`, `audit`, `diff`, `render-svg`, `render-html`), `--stdin`, `--out --exclusive` collision (`exit 2`), `> 16 MiB` input cap (`exit 2`), UTF-8 BOM / UTF-16 LE BOM / UTF-16 BE BOM raw-byte parity, `ns`/`ms`/`s` SI invariance, invalid UTF-8 / lone UTF-16 surrogate / embedded NUL / unknown `# UNIT:` directive rejection (`exit 2`), audit & diff gate failures (`exit 3`), non-ASCII & space paths, and cross-CWD invocation.
-- **Mooncakes Package Integrity & Mutant Gate (`tools/ci-package.py`)**: Verifies real `moon package --list` ZIP archive (`RacketDcp1561-dmd-0.3.1.zip`, all governance/doc artifacts + 10 fixtures + all MoonBit sources + Apache-2.0 SHA-256 + verbatim PyDMD/PySINDy MIT `NOTICE` clauses) and rejects **11/11** adversarial ZIP mutants.
+- **Mooncakes Package Integrity & Mutant Gate (`tools/ci-package.py`)**: Verifies real `moon package --list` ZIP archive (`RacketDcp1561-dmd-0.3.2.zip`, all governance/doc artifacts + 10 fixtures + all MoonBit sources + Apache-2.0 SHA-256 + verbatim PyDMD/PySINDy MIT `NOTICE` clauses) and rejects **11/11** adversarial ZIP mutants.
 
 ---
 
@@ -113,9 +114,9 @@ Measured across 5 timed runs (after 1 warmup) of compiled `--release` artifacts 
 
 ## 7. Explicit Out-of-Spec Non-Goals
 
-To maintain strict scope clarity without overclaiming, the following extensions outside the core DMD / DMDc / SINDy / SINDYc ODE specification are explicitly marked as **Out-of-Spec Non-Goals** for `v0.3.1`:
+To maintain strict scope clarity without overclaiming, the following extensions outside the core DMD / DMDc / SINDy / SINDYc ODE specification are explicitly marked as **Out-of-Spec Non-Goals** for `v0.3.2`:
 
-- **PDE / Weak-Form SINDy & Parametric Spatio-Temporal Grids**: Partial spatial derivatives ($\partial_x, \partial_{xx}$) and weak-form integral test functions (`WeakPDELibrary`) are deferred beyond `v0.3.1`; `moonbit-dmd` targets finite-dimensional time-series snapshot matrices and ODE trajectories.
-- **Variable-Projection / Nonlinear-Optimization DMD (`BOPDMD` / `OptDMD`)**: Variable-projection Levenberg-Marquardt bagged DMD for non-uniformly sampled snapshots is outside `v0.3.1` (the CSV parser strictly enforces uniform $\Delta t$ fail-closed; non-sequential equal-$\Delta t$ pairs are supported via `fit_dmd_pairs`).
+- **PDE / Weak-Form SINDy & Parametric Spatio-Temporal Grids**: Partial spatial derivatives ($\partial_x, \partial_{xx}$) and weak-form integral test functions (`WeakPDELibrary`) are deferred beyond `v0.3.2`; `moonbit-dmd` targets finite-dimensional time-series snapshot matrices and ODE trajectories.
+- **Variable-Projection / Nonlinear-Optimization DMD (`BOPDMD` / `OptDMD`)**: Variable-projection Levenberg-Marquardt bagged DMD for non-uniformly sampled snapshots is outside `v0.3.2` (the CSV parser strictly enforces uniform $\Delta t$ fail-closed; non-sequential equal-$\Delta t$ pairs are supported via `fit_dmd_pairs`).
 - **Distributed / Out-of-Core Streaming SVD & GPU Backends**: Randomized/streaming SVD for multi-gigabyte CFD tensors and CUDA/WebGPU kernels are outside the pure-MoonBit `MAX_INPUT_BYTES = 16 MiB` in-memory boundary.
-- **Multi-Resolution Wavelet DMD (`mrDMD`) & Compressed-Sensing DMD**: Hierarchical recursive time-window splitting and $L_1$ compressed reconstruction are planned future extensions rather than `v0.3.1` guarantees.
+- **Multi-Resolution Wavelet DMD (`mrDMD`) & Compressed-Sensing DMD**: Hierarchical recursive time-window splitting and $L_1$ compressed reconstruction are planned future extensions rather than `v0.3.2` guarantees.

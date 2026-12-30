@@ -28,7 +28,7 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
-      - name: 1. Check moonc >= 1.0.0-rc1 floor
+      - name: 1. Check moonc >= 1.0.0-rc3 floor
         run: python3 tools/check-moonc-version.py
 
       - name: 2. Check formatting
@@ -42,11 +42,14 @@ jobs:
       - name: 4. Type-check all targets with --deny-warn
         run: moon check --target all --deny-warn
 
-      - name: 5. Run full test suite & README doc-tests across 3 backends
+      - name: 5. Run full test suite & README doc-tests across 3 backends (debug & release)
         run: |
           moon test --target js --deny-warn
           moon test --target wasm-gc --deny-warn
           moon test --target native --deny-warn
+          moon test --target js --release --deny-warn
+          moon test --target wasm-gc --release --deny-warn
+          moon test --target native --release --deny-warn
 
       - name: 6. Build release artifacts across 3 backends
         run: |

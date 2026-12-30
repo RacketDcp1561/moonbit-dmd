@@ -1,3 +1,6 @@
-# Exclude offline reference oracles and CI workflows from published Mooncakes archive
+# Exclude offline reference oracles, CI workflows, and local build/cache dirs from published Mooncakes archive
 verification/
 .github/
+_build/
+target/
+.mooncakes/

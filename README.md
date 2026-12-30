@@ -1,5 +1,7 @@
 # moonbit-dmd (`RacketDcp1561/dmd`)
 
+> **Install from mooncakes.io**: [https://mooncakes.io/docs/RacketDcp1561/dmd](https://mooncakes.io/docs/RacketDcp1561/dmd) · `moon add RacketDcp1561/dmd@0.3.2` · **License**: Verbatim `Apache-2.0` · **Toolchain**: `moonc >= 1.0.0-rc3` (`js` / `wasm-gc` / `native` debug & `--release`)
+
 Clean-room, zero-dependency pure-MoonBit engine for **Dynamic Mode Decomposition (DMD)** and **Sparse Identification of Nonlinear Dynamics (SINDy)**, inspired by [PyDMD](https://github.com/PyDMD/PyDMD) and [PySINDy](https://github.com/dynamicslab/pysindy).
 
 `moonbit-dmd` runs natively across **JavaScript (`js`)**, **WebAssembly GC (`wasm-gc`)**, and **Native (`native`)** with zero C/Fortran/Python runtime dependencies, zero `.unwrap()`/`panic()`/`abort()`/`todo()` calls in library code, fail-closed UTF-8 & UTF-16 BOM parsing, independent post-hoc audit certificates with SHA-256 fingerprints, and offline SVG/HTML5 visualization.
@@ -29,7 +31,7 @@ moonbit-dmd/
 ├── complex_linalg.mbt, svd.mbt, eig.mbt    # Complex QR/LU, Jacobi SVD, Francis double-shift QR eigensolver
 ├── dmd.mbt, hankel_dmd.mbt, dmdc.mbt       # Exact DMD, FB-DMD, Hankel-DMD, DMDc & forecasting
 ├── sindy.mbt                               # Central2/4 & Savitzky-Golay diff, Poly+Fourier, STLSQ/SR3, RK4
-├── parser.mbt, audit.mbt, datasets.mbt     # Fail-closed UTF-8/UTF-16 CSV codec, post-hoc auditors, 7 benchmarks
+├── parser.mbt, audit.mbt, datasets.mbt     # Fail-closed UTF-8/UTF-16 CSV codec, post-hoc auditors, 10 benchmarks
 ├── svg.mbt, report.mbt                     # Offline SVG plots, HTML5 dashboards, versioned JSON ("1.0.0")
 ├── dmd_test.mbt, README.mbt.md             # 88 unit/tamper tests + 8 executable doc-tests (96 total x 3 targets)
 ├── js/                                     # CJS foreign library backing tools/dmd.cjs
@@ -86,7 +88,7 @@ Discovers sparse parsimonious ODEs $\dot{X} \approx \Theta(X)\Xi$ from time-seri
 
 ### 1. Build & Test Across All 3 Backends
 
-Requires MoonBit `moonc >= 1.0.0-rc1` (verified on `moonc v1.0.0-rc3+59b6157b9`):
+Requires MoonBit `moonc >= 1.0.0-rc3` (verified on `moonc v1.0.0-rc3+59b6157b9`):
 
 ```bash
 git clone https://github.com/RacketDcp1561/moonbit-dmd.git
@@ -96,10 +98,13 @@ python3 tools/check-moonc-version.py
 moon fmt --check
 moon check --target all --deny-warn
 
-# Run all 96 tests (88 unit/tamper tests + 8 README.mbt.md doc-tests) on all 3 targets
+# Run all 96 tests (88 unit/tamper tests + 8 README.mbt.md doc-tests) on all 3 targets (debug & release)
 moon test --target js --deny-warn
 moon test --target wasm-gc --deny-warn
 moon test --target native --deny-warn
+moon test --target js --release --deny-warn
+moon test --target wasm-gc --release --deny-warn
+moon test --target native --release --deny-warn
 
 # Build release artifacts (4 cmd executables + js CJS foreign library)
 moon build --target js --release --deny-warn
