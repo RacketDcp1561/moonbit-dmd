@@ -1,11 +1,11 @@
 # moonbit-dmd 项目申报书
 
 ## 基本信息
-- 项目名称：moonbit-dmd：MoonBit 动态模态分解与非线性动力学稀疏识别库（`RacketDcp1561/dmd@0.3.0`）
+- 项目名称：moonbit-dmd：MoonBit 动态模态分解与非线性动力学稀疏识别库（`RacketDcp1561/dmd@0.3.1`）
 - 参赛者：RacketDcp1561
 - 联系方式：https://github.com/RacketDcp1561
 - GitHub 仓库链接：https://github.com/RacketDcp1561/moonbit-dmd（>= 10 个有效 commits，按线性代数内核、DMD/DMDc、SINDy/SINDYc、解析审计、CLI 与验证测试分阶段提交）
-- mooncakes.io 与 CI 验证：已发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`moon add RacketDcp1561/dmd@0.3.0`，HTTP 200 且经独立外部项目 `wasm-gc` 实装验证通过），远程 GitHub Actions 双 Job（96 项三后端测试 + 42 项 CLI 契约 + 12 项上游 `PyDMD 2025.8.1`/`PySINDy 2.1.0` 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52560213558）
+- mooncakes.io 与 CI 验证：已发布 https://mooncakes.io/docs/RacketDcp1561/dmd （`moon add RacketDcp1561/dmd@0.3.1`，HTTP 200 且经独立外部项目 `wasm-gc` 实装验证通过），远程 GitHub Actions 双 Job（96 项三后端测试 + 42 项 CLI 契约 + 11 项打包变异门禁 + 12 项上游 `PyDMD 2025.8.1`/`PySINDy 2.1.0` 实测差分）在 `moonc v1.0.0-rc3` 全绿通过（https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52668299346）
 - 项目方向：MoonBit 科学计算基础库 / 动力系统模态分析与系统辨识基础设施
 - 是否为移植项目：是（洁净室移植自 PyDMD 与 PySINDy 核心算法）
 
@@ -30,12 +30,12 @@
 - fail-closed 解析器 `parse_dmd_bytes`（`parser.mbt`），支持 UTF-8/UTF-16 LE & BE BOM、`ns`/`us`/`ms`/`s`/`min`/`h` 6 单位 SI 归一化与 16 MiB 上限，拒绝非法编码、NUL、重复/后置/未知指令；
 - 独立审计 `audit_dmd` / `audit_tlsq_dmd` / `audit_dmd_pairs` / `audit_dmdc` / `audit_sindy` / `audit_sindy_multi` / `audit_sindy_control`、SHA-256 指纹与 13 项篡改负对照测试（全变体零豁免校验 $\tilde{A}$ 与 RK4，`audit.mbt`、`sha256.mbt`），离线活跃特征保真 SVG/HTML5（`svg.mbt`、`report.mbt`）；
 - 4 个 `cmd/` 示例、`js/` 外部库、10 套基准算例（含公有领域 Hudson's Bay 1900–1920 历史生态数据、受控 Duffing 与 Noack/PNAS 圆柱绕流）、`tools/dmd.cjs`（11 子命令，42 项 CLI 契约）、96 个 MoonBit 测试（含 8 个 `README.mbt.md` 示例）三后端 `--deny-warn` 全过，以及 `verification/verify_oracle.py`（14 项 NumPy/SciPy 误差 `< 1e-13`）与 CI 实测 `verification/verify_pydmd.py`（12 项上游 `PyDMD 2025.8.1` / `PySINDy 2.1.0` 差分通过）；
-- 规范外非目标边界：v0.3.0 聚焦有限维均匀采样 ODE/快照系统，不含 PDE 弱形式库、非均匀变分投影 BOPDMD 及 GPU/流式超内存 SVD（详见 `VALIDATION.md` 与 `SOURCES.md`）。
+- 规范外非目标边界：v0.3.1 聚焦有限维均匀采样 ODE/快照系统，不含 PDE 弱形式库、非均匀变分投影 BOPDMD 及 GPU/流式超内存 SVD（详见 `VALIDATION.md` 与 `SOURCES.md`）。
 
 ## 移植或参考说明
 - 原项目名称：PyDMD 与 PySINDy
 - 原项目链接：https://github.com/PyDMD/PyDMD 与 https://github.com/dynamicslab/pysindy
-- 原项目许可证：MIT License（上游版权归属保留于 `NOTICE`）
+- 原项目许可证：MIT License（上游 PyDMD/PySINDy 逐字版权行与完整 MIT 许可/免责声明保留于 `NOTICE`）
 - 本项目许可证：Apache-2.0（逐字节 OSI 全文，兼容上游 MIT 许可）
 
 与原项目相比，本项目做了以下简化和重新设计：
