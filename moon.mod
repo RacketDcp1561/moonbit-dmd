@@ -1,6 +1,6 @@
 name = "RacketDcp1561/dmd"
 
-version = "0.3.0"
+version = "0.3.1"
 
 readme = "README.md"
 

@@ -54,12 +54,12 @@ jobs:
           moon build --target wasm-gc --release --deny-warn
           moon build --target native --release --deny-warn
 
-      - name: 7. Package Mooncakes archive & run 10-mutant integrity gate
+      - name: 7. Package Mooncakes archive & run 11-mutant integrity gate
         run: |
           moon package --list
           python3 tools/ci-package.py
 
-      - name: 8. Run 35 CLI subprocess contract tests
+      - name: 8. Run 42 CLI subprocess contract tests
         run: python3 tools/ci-consumers.py
 
       - name: 9. Run standalone public_consumer across 3 backends

@@ -148,12 +148,21 @@ def verify(archive: pathlib.Path) -> int:
                 fail(f"LICENSE sha256 mismatch: {lic_sha}")
 
             notice_text = pkg.read("NOTICE").decode("utf-8", errors="replace")
-            if (
-                "PyDMD" not in notice_text
-                or "PySINDy" not in notice_text
-                or "MIT License" not in notice_text
-            ):
-                fail("NOTICE missing required upstream PyDMD/PySINDy MIT attribution")
+            required_notice_markers = (
+                "PyDMD",
+                "PySINDy",
+                "Copyright (c) 2017-2024 PyDMD contributors",
+                "Markus Quade, 2019",
+                "Brian de Silva and Kathleen Champion 2019",
+                "Permission is hereby granted, free of charge",
+                'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND',
+            )
+            missing_notice = [m for m in required_notice_markers if m not in notice_text]
+            if missing_notice:
+                fail(
+                    "NOTICE missing required verbatim upstream PyDMD/PySINDy MIT clause: "
+                    + missing_notice[0]
+                )
 
             expected_sources = local_moonbit_sources()
             archived_sources = {

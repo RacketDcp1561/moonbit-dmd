@@ -230,7 +230,7 @@ Run the complete local verification suite:
 
 ```bash
 moon package --list
-python3 tools/ci-package.py          # Verifies real archive + rejects 10/10 ZIP mutants
+python3 tools/ci-package.py          # Verifies real archive + rejects 11/11 ZIP mutants
 python3 tools/ci-consumers.py        # 42 CLI subprocess contract tests
 python3 tools/ci-public-consumer.py  # External `moon work` consumer on js, wasm-gc, native
 python3 verification/verify_oracle.py # Independent NumPy/SciPy oracle + 3-backend drift + LICENSE SHA-256

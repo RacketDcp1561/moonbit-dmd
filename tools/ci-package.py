@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the real Mooncakes archive and assert 10 adversarial mutant archives are rejected."""
+"""Exercise the real Mooncakes archive and assert 11 adversarial mutant archives are rejected."""
 
 from __future__ import annotations
 
@@ -53,6 +53,7 @@ def main() -> int:
     fixtures = {
         "missing-readme": ("missing required file README.md", lambda n, d: None if n == "README.md" else d, None),
         "altered-license": ("stale or altered required file LICENSE", lambda n, d: b"modified license" if n == "LICENSE" else d, None),
+        "altered-notice": ("stale or altered required file NOTICE", lambda n, d: b"truncated notice" if n == "NOTICE" else d, None),
         "missing-notice": ("missing required file NOTICE", lambda n, d: None if n == "NOTICE" else d, None),
         "missing-proposal": ("missing required file PROPOSAL.md", lambda n, d: None if n == "PROPOSAL.md" else d, None),
         "credential": ("credential entry", lambda n, d: d, ("credentials.json", b"secret")),
