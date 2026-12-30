@@ -84,7 +84,7 @@ Discovers sparse parsimonious ODEs $\dot{X} \approx \Theta(X)\Xi$ from time-seri
 
 ## Quickstart (Local Build & Verification)
 
-> **Live on mooncakes.io**: Published at [https://mooncakes.io/docs/RacketDcp1561/dmd](https://mooncakes.io/docs/RacketDcp1561/dmd) — install directly with `moon add RacketDcp1561/dmd@0.3.1` (verified end-to-end in a fresh external project on `wasm-gc`). Verified green across both GitHub Actions CI jobs (96 3-backend tests + 42 CLI contracts + 11-mutant package gate + 12 upstream PyDMD/PySINDy differential checks) on `moonc v1.0.0-rc3` ([CI Run 52668299346](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52668299346)).
+> **Live on mooncakes.io**: Published at [https://mooncakes.io/docs/RacketDcp1561/dmd](https://mooncakes.io/docs/RacketDcp1561/dmd) — install directly with `moon add RacketDcp1561/dmd@0.3.2` (verified end-to-end in a fresh external project on `wasm-gc`). Verified green across both GitHub Actions CI jobs (96 3-backend debug & `--release` tests + 42 CLI contracts + 11-mutant package gate + 12 upstream PyDMD/PySINDy differential checks) on `moonc >= 1.0.0-rc3` ([CI Run 52772344325](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52772344325)).
 
 ### 1. Build & Test Across All 3 Backends
 

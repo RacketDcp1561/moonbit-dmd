@@ -43,7 +43,7 @@ All measurements below were executed directly against the repository at commit H
 
 ### 2.1 Measured Tier-B Upstream Differential Oracle (`verification/verify_pydmd.py` on GitHub Actions)
 
-Executed live in GitHub Actions job `upstream-differential` ([Run 52668299346](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52668299346)) against **`pydmd 2025.8.1`** and **`pysindy 2.1.0`**:
+Executed live in GitHub Actions job `upstream-differential` ([Run 52772344325](https://github.com/RacketDcp1561/moonbit-dmd/actions/runs/52772344325)) against **`pydmd 2025.8.1`** and **`pysindy 2.1.0`**:
 
 | Upstream Check | Measured Drift vs Upstream | Notes |
 |---|---|---|
